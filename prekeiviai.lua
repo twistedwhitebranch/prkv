@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.0.0")
+script_version("1.1.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -53,8 +53,14 @@ local KONST = {}
 ---------------------------------------------------------------- NUSTATYMAI
 -- Komandos (vienoje lentelėje: Lua leidžia ne daugiau kaip 200 lokalių kintamųjų)
 local KOMANDOS = {
-    pardavimai = "/visipardavimai",     -- "Paskutiniai pardavimai" langas (prekeivių pardavimai, 7 d.)
+    pardavimai      = "/visipardavimai",      -- "Paskutiniai pardavimai" langas (prekeivių pardavimai, 7 d.)
+    visidarbuotojai = "/visidarbuotojai %s",  -- darbuotojai konkrečiai dienai (data MMMM-MM-DD)
 }
+
+-- Pauzė tarp komandų (ms), kad neišmestų už flood.
+local PAUZE = 750
+
+local DATOS_FORMATAS = "%Y-%m-%d"   -- 2026-12-01
 
 -- Kiek laukti serverio atsakymo (sekundėmis).
 local LAUKTI_ILGIAUSIAI = 0.5  -- ilgiausiai vienai komandai (vienam puslapiui)
@@ -63,6 +69,7 @@ local DUOMENU_APLANKAS = getWorkingDirectory() .. "\\config\\prekeiviai"
 -- duomenų failai
 local FAILAI = {
     nustatymai  = DUOMENU_APLANKAS .. "\\nustatymai.json",
+    pliusai     = DUOMENU_APLANKAS .. "\\pliusai.json",      -- paskutinis pliusų skaičiavimas
     atnaujinta  = DUOMENU_APLANKAS .. "\\atnaujinta.txt",   -- po atnaujinimo: iš kurios versijos
 }
 
@@ -74,6 +81,8 @@ local NUMATYTI_NUSTATYMAI = {
     langoAlfa = 1.0,             -- lango nepermatomumas (1 = visiškai nepermatomas)
     tema = 2,                    -- 1 klasikinė, 2 mėlyna, 3 smaragdinė, 4-7 kitų akcentų
     laukti = 0.5,                -- s, kiek laukti serverio atsakymo
+    pauze = 750,                 -- ms tarp komandų
+    slepti = true,               -- slėpti chate eilutes, kurias renka scriptas
     chate = false,               -- pranešimus rodyti ir chate (ne tik skiltyje "Statusas")
     pasveikinimas = true,        -- "Prekeivių meniu įkeltas" žinutė
     zurnalas = false,            -- derinimo žurnalas (config\prekeiviai\zurnalai), pagal nutylėjimą išjungtas
@@ -85,6 +94,7 @@ local nustatymaiPakeisti = false
 
 local function pritaikytiNustatymus()
     LAUKTI_ILGIAUSIAI = nust.laukti
+    PAUZE = nust.pauze
 end
 
 local function ikeltiNustatymus()
@@ -214,6 +224,13 @@ end
 -- žinom, kuriai komandai trūksta prieigos.
 local prieiga = { klaida = nil, komanda = nil, laikas = 0 }
 
+-- Pauzė tarp komandų skaičiuojama nuo paskutinės išsiųstos komandos: jei laukėm serverio atsakymo,
+-- tas laikas įsiskaičiuoja (nebesusideda pauzė + atsakymo laukimas). Kviečiama iš lua_thread.
+function prieiga.pauze()
+    local liko = PAUZE - (localClock() - (prieiga.laikas or 0)) * 1000
+    if liko > 0 then wait(math.ceil(liko)) end
+end
+
 -- UTF-8 tekstas -> serveriui (cp1257)
 local function siusti(komanda)
     derinimas.rasyti("> " .. komanda)
@@ -242,6 +259,37 @@ end
 -- "427.612.456" -> 427612456
 local function sumaIsTeksto(tekstas)
     return tonumber((tostring(tekstas or ""):gsub("[%.,]", ""))) or 0
+end
+
+-- "2026-10-29" -> laikas (vidurdienis, kad vasaros laikas nesumaišytų dienų)
+local function datosLaikas(tekstas)
+    local m, men, d = apkarpyti(tekstas):match("^(%d%d%d%d)-(%d%d)-(%d%d)$")
+    if not m then return nil end
+    m, men, d = tonumber(m), tonumber(men), tonumber(d)
+    local laikas = os.time({ year = m, month = men, day = d, hour = 12 })
+    local patikra = os.date("*t", laikas)
+    if patikra.year ~= m or patikra.month ~= men or patikra.day ~= d then return nil end
+    return laikas
+end
+
+local function skaitytiJson(kelias)
+    local f = io.open(kelias, "r")
+    if not f then return nil end
+    local pavyko, duomenys = pcall(decodeJson, f:read("*a"))
+    f:close()
+    if pavyko and type(duomenys) == "table" then return duomenys end
+    return nil
+end
+
+local function rasytiJson(kelias, duomenys)
+    local config = getWorkingDirectory() .. "\\config"
+    if not doesDirectoryExist(config) then createDirectory(config) end
+    if not doesDirectoryExist(DUOMENU_APLANKAS) then createDirectory(DUOMENU_APLANKAS) end
+    local f = io.open(kelias, "w")
+    if not f then return false end
+    f:write(encodeJson(duomenys))
+    f:close()
+    return true
 end
 
 ---------------------------------------------------------------- BŪSENA
@@ -298,6 +346,7 @@ local PAVARDES = {
 ---------------------------------------------------------------- RINKIMO BŪSENA (hookams)
 local rinkimas = {
     pardavimai = nil,   -- { irasai, matyti, puslapiai, paskutinis, baigta } kol renkami /visipardavimai puslapiai
+    darbuotojai = nil,  -- { eilutes = {}, paskutine, langas } kol laukiama /visidarbuotojai <data>
 }
 
 KONST.TOKIOS_KOMANDOS_NERA = ltu("Tokios komandos nėra")
@@ -562,6 +611,180 @@ function pardavimai.atnaujinti()
     end)
 end
 
+---------------------------------------------------------------- PLIUSAI (/visidarbuotojai <data>)
+-- Kiekvienai laikotarpio dienai: /visidarbuotojai <data>. Praeitos dienos eilutė:
+--   "1. Pauliux_Sauliuxx Prisijungė 2026-12-01 19:48 | Šiandien 847 847min | Iškvietimai 0 | Pardavimai 1 | D. p. 300.000€"
+--   "Šiandien A Bmin": A - iš viso pražaista, B - su darbine uniforma. Nickas gali būti su "[10]" gale.
+-- Pliusai skaičiuojami kiekvienai dienai atskirai ir sudedami:
+--   kas 2 iškvietimai - 1, kas 3 pardavimai - 1, kas 100 min su uniforma - 1, bet minutės skaičiuojamos
+--   tik tą dieną, kai surinko bent 2 iškvietimus ARBA 3 pardavimus.
+local pliusai = {
+    duomenys = nil,       -- { datos = {...}, darbuotojai = { {nickas, dienos = { [data] = d }} }, neatsake = {data = true}, gauta, atsitiktiniai }
+    vyksta = nil,         -- kol renkama: { datos, dabar }
+    stabdyti = false, klaida = nil,
+    nuo = new.char[16](), iki = new.char[16](), paieska = new.char[32](),
+    isskleista = {},      -- nickas -> true (rodomos dienos)
+    ISKV = 2, PARD = 3, MIN = 100, MAX_DIENU = 31,
+}
+
+-- viena eilutė (cp1257, iš chato ar lango) -> { nickas, viso, uniforma, iskv, pard, dp } arba nil
+function pliusai.eilute(tekstas)
+    local pavyko, u = pcall(u8, nuimtiSpalvas(tekstas))
+    local t = apkarpyti(pavyko and u or nuimtiSpalvas(tekstas))
+    local nickas, likutis = t:match("^%d+%.%s+(%S+)%s+Prisijungė%s+(.*)$")
+    if not nickas then return nil end
+    nickas = nickas:gsub("%[%d+%]$", "")
+    local d = { nickas = nickas }
+    local a, b = likutis:match("Šiandien%s+(%d+)%s+(%d+)%s*min")
+    if a then
+        d.viso, d.uniforma = tonumber(a), tonumber(b)
+    else
+        -- šiandienos formatas: vienas skaičius ("Šiandien 48min") - uniformos minučių serveris neatskiria
+        local x = likutis:match("Šiandien%s+(%d+)%s*min")
+        if x then d.viso, d.uniforma, d.vienasSkaicius = tonumber(x), tonumber(x), true end
+    end
+    d.iskv = tonumber(likutis:match("Iškvietimai%s+(%d+)")) or 0
+    d.pard = tonumber(likutis:match("Pardavimai%s+(%d+)")) or 0
+    local dp = likutis:match("D%.%s*p%.%s*([%d%.,]*)")
+    d.dp = dp and sumaIsTeksto(dp) or nil
+    d.uniforma, d.viso = d.uniforma or 0, d.viso or 0
+    return d
+end
+
+-- vienos dienos pliusai: iškvietimai, pardavimai, minutės, ar minutės skaičiuotos
+function pliusai.dienos(d)
+    local P = pliusai
+    local pi, pp = math.floor(d.iskv / P.ISKV), math.floor(d.pard / P.PARD)
+    local tinka = d.iskv >= P.ISKV or d.pard >= P.PARD
+    local pm = tinka and math.floor(d.uniforma / P.MIN) or 0
+    return pi, pp, pm, tinka
+end
+
+-- darbuotojo sumos per laikotarpį
+function pliusai.sumos(x, datos)
+    local s = { iskv = 0, pard = 0, uniforma = 0, viso = 0, pi = 0, pp = 0, pm = 0, dienu = 0, dp = 0 }
+    for _, data in ipairs(datos) do
+        local d = x.dienos[data]
+        if d then
+            local pi, pp, pm = pliusai.dienos(d)
+            s.iskv, s.pard, s.uniforma, s.viso = s.iskv + d.iskv, s.pard + d.pard, s.uniforma + d.uniforma, s.viso + d.viso
+            s.pi, s.pp, s.pm, s.dp = s.pi + pi, s.pp + pp, s.pm + pm, s.dp + (d.dp or 0)
+            if d.viso > 0 or d.iskv > 0 or d.pard > 0 then s.dienu = s.dienu + 1 end
+        end
+    end
+    s.is = s.pi + s.pp + s.pm
+    return s
+end
+
+-- dienų sąrašas "nuo".."iki" (MMMM-MM-DD) arba nil, klaida
+function pliusai.datos(nuoT, ikiT)
+    local nuo, iki = datosLaikas(nuoT or ""), datosLaikas(ikiT or "")
+    if not nuo then return nil, "Netinkama pradžios data. Formatas MMMM-MM-DD." end
+    if not iki then return nil, "Netinkama pabaigos data. Formatas MMMM-MM-DD." end
+    if nuo > os.time() then return nil, "Pradžios data negali būti ateityje." end
+    if iki < nuo then return nil, "Pabaigos data negali būti ankstesnė už pradžios." end
+    local dienu = math.floor((iki - nuo) / 86400 + 0.5) + 1
+    if dienu > pliusai.MAX_DIENU then return nil, string.format("Daugiausia %d dienų vienu kartu.", pliusai.MAX_DIENU) end
+    local datos = {}
+    for i = 0, dienu - 1 do datos[#datos + 1] = os.date(DATOS_FORMATAS, nuo + i * 86400) end
+    return datos
+end
+
+-- surinktos dienos eilutės -> P.duomenys
+local function pliusuIrasyti(R, data, eilutes)
+    for _, d in ipairs(eilutes) do
+        local x = R.pagalNicka[d.nickas:lower()]
+        if not x then
+            x = { nickas = d.nickas, dienos = {} }
+            R.pagalNicka[d.nickas:lower()] = x
+            R.darbuotojai[#R.darbuotojai + 1] = x
+        end
+        x.dienos[data] = d
+    end
+end
+
+function pliusai.tikrinti(nuoT, ikiT)
+    local P = pliusai
+    local datos, kl = P.datos(nuoT, ikiT)
+    P.klaida = kl
+    if not datos then return end
+    if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
+    uzimtas, P.stabdyti = true, false
+    pradetiEiga("Pliusai " .. datos[1] .. (#datos > 1 and (" - " .. datos[#datos]) or ""), #datos, true)
+    prieiga.klaida = nil
+    local R = { datos = datos, darbuotojai = {}, pagalNicka = {}, neatsake = {} }
+    P.vyksta = { R = R, dabar = 0 }
+    lua_thread.create(function()
+        for i, data in ipairs(datos) do
+            if P.stabdyti then break end
+            eiga.dabar, eiga.tekstas = i - 1, "Pliusai: /visidarbuotojai " .. data
+            P.vyksta.dabar = i - 1
+            prieiga.pauze()
+            local pradzia = localClock()
+            rinkimas.darbuotojai = { eilutes = {}, paskutine = pradzia }
+            siusti(string.format(KOMANDOS.visidarbuotojai, data))
+            while true do
+                wait(100)
+                local r, dabar = rinkimas.darbuotojai, localClock()
+                -- langas ateina po visų chato eilučių, tad tai pabaigos ženklas
+                if r.langas or (#r.eilutes > 0 and dabar - r.paskutine >= 0.6)
+                        or (#r.eilutes == 0 and dabar - pradzia >= LAUKTI_ILGIAUSIAI + 1) or prieiga.klaida then
+                    break
+                end
+            end
+            local r = rinkimas.darbuotojai
+            rinkimas.darbuotojai = nil
+            if prieiga.klaida then
+                P.vyksta, uzimtas = nil, false
+                P.klaida = "Neturi prieigos prie " .. (tostring(prieiga.klaida):match("^(/%S+)") or tostring(prieiga.klaida)) .. " (reikia būti prekeivių direktoriumi ar pavaduotoju)."
+                baigtiEiga("nutraukta")
+                return
+            end
+            -- langas turi pilnas eilutes (chate jos gali būti nukirptos), tad jei jis atėjo - imam iš jo
+            local eilutes = r.eilutes
+            if r.langas then
+                local isLango = {}
+                for eil in (tostring(r.langas) .. "\n"):gmatch("(.-)\n") do
+                    local d = P.eilute(eil)
+                    if d then isLango[#isLango + 1] = d end
+                end
+                if #isLango > 0 then eilutes = isLango end
+            end
+            if #eilutes == 0 then R.neatsake[data] = true end
+            pliusuIrasyti(R, data, eilutes)
+            P.vyksta.dabar = i
+        end
+        R.gauta, R.sustabdyta = os.date("%Y-%m-%d %H:%M"), P.stabdyti
+        R.pagalNicka = nil
+        P.duomenys, P.vyksta = R, nil
+        rasytiJson(FAILAI.pliusai, R)
+        local viso = 0
+        for _, x in ipairs(R.darbuotojai) do viso = viso + P.sumos(x, datos).is end
+        pranesimas(string.format("Pliusai %s%s: %d darbuotojų, iš viso %d pliusų%s.", datos[1],
+            #datos > 1 and (" - " .. datos[#datos]) or "", #R.darbuotojai, viso, P.stabdyti and " (sustabdyta)" or ""))
+        uzimtas = false
+        baigtiEiga(P.stabdyti and "nutraukta" or nil)
+    end)
+end
+
+-- Dev režimui
+function pliusai.atsitiktiniai(datos)
+    local R = { datos = datos, darbuotojai = {}, neatsake = {}, gauta = os.date("%Y-%m-%d %H:%M"), atsitiktiniai = true }
+    for _ = 1, math.random(8, 16) do
+        local x = { nickas = VARDAI[math.random(#VARDAI)] .. "_" .. PAVARDES[math.random(#PAVARDES)], dienos = {} }
+        for _, data in ipairs(datos) do
+            if math.random() < 0.7 then
+                local viso = math.random(0, 600)
+                x.dienos[data] = { nickas = x.nickas, viso = viso, uniforma = math.random() < 0.3 and 0 or math.random(0, viso),
+                    iskv = math.random() < 0.6 and 0 or math.random(0, 7), pard = math.random() < 0.5 and 0 or math.random(0, 12),
+                    dp = math.random(0, 40) * 50000 }
+            end
+        end
+        R.darbuotojai[#R.darbuotojai + 1] = x
+    end
+    return R
+end
+
 ---------------------------------------------------------------- SERVERIO ATSAKYMAI
 function sampev.onServerMessage(spalva, tekstas)
     if derinimas.aktyvus() then
@@ -575,6 +798,16 @@ function sampev.onServerMessage(spalva, tekstas)
         statusoIrasas("Neturi prieigos prie komandos " .. komanda .. ".", "ispejimas")
         return false
     end
+    -- /visidarbuotojai <data> eilutės pliusams
+    if rinkimas.darbuotojai then
+        local d = pliusai.eilute(tekstas)
+        if d then
+            local r = rinkimas.darbuotojai
+            r.eilutes[#r.eilutes + 1] = d
+            r.paskutine = localClock()
+            if nust.slepti then return false end
+        end
+    end
 end
 
 function sampev.onShowDialog(id, stilius, antraste, mygtukas1, mygtukas2, tekstas)
@@ -584,6 +817,17 @@ function sampev.onShowDialog(id, stilius, antraste, mygtukas1, mygtukas2, teksta
         for eilute in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
             derinimas.rasyti("    | " .. eilute, true)
         end
+    end
+    -- /visidarbuotojai <data> langas pliusų rinkimo metu: pasiimam tekstą ir neberodom
+    if rinkimas.darbuotojai and (tostring(antraste):find("Darbuotojai", 1, true)
+            or tostring(antraste):match("^%s*%d%d%d%d%-%d%d%-%d%d%s*$")
+            or tostring(tekstas):find(ltu("Prisijungė"), 1, true)) then
+        rinkimas.darbuotojai.langas = tekstas
+        if nust.slepti then
+            lua_thread.create(function() wait(0) sampSendDialogResponse(id, 0, 0, "") end)
+            return false
+        end
+        return
     end
     -- /visipardavimai: puslapius renkam ir verčiam patys, serverio lango nerodom
     if rinkimas.pardavimai then
@@ -751,6 +995,7 @@ KONST.SKIRTUKAI = {
     { id = "statusas",    pavadinimas = "Statusas", dinaminis = true },
     { grupe = "Prekeiviai" },
     { id = "pardavimai",  pavadinimas = "Pardavimai" },
+    { id = "pliusai",     pavadinimas = "Pliusai" },
     { grupe = "Kita" },
     { id = "nustatymai",  pavadinimas = "Nustatymai" },
     { id = "pakeitimai",  pavadinimas = "Pakeitimai" },
@@ -898,6 +1143,12 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.1.0", pavadinimas = "Pliusai", pakeitimai = {
+        "Nauja skiltis „Pliusai“: kiekvienai pasirinkto laikotarpio dienai /visidarbuotojai <data>, iš kiekvieno darbuotojo eilutės imami iškvietimai, pardavimai ir minutės su darbine uniforma (antras skaičius prie „Šiandien“).",
+        "Pliusai skaičiuojami kiekvienai dienai atskirai ir sudedami: kas 2 iškvietimai – 1, kas 3 pardavimai – 1, kas 100 min su uniforma – 1, bet minutės skaičiuojamos tik tą dieną, kai surinko bent 2 iškvietimus arba 3 pardavimus. Pasirinkus vieną dieną – tik ji.",
+        "Lentelė: nickas, iškvietimai, pardavimai, minutės su uniforma, pliusai už kiekvieną ir iš viso; paspaudus nicką – kiekviena diena atskirai (kur minutės neskaičiuotos – parašyta). Apačioje – iš viso, mygtukai Vakar / Ši savaitė / Praėjusi savaitė / 7 d., „Kopijuoti pliusus“, paieška. Paskutinis skaičiavimas išsaugomas.",
+        "Nustatymuose – pauzė tarp komandų ir „Slėpti chate eilutes, kurias renka scriptas“.",
+    } },
     { versija = "1.0.0", pavadinimas = "Pirma versija", pakeitimai = {
         "Atskiras Prekeivių meniu (/pm) su tokia pat išvaizda, nustatymais, automatiniais atnaujinimais iš GitHub ir versijos pasirinkimu (/pmversija) kaip DPKT meniu.",
         "Skiltis „Pardavimai“: /visipardavimai – visų prekeivių pardavimai per 7 dienas, perverčiami visi puslapiai. Kiekviena kaina palyginama su kainoraščiu (įprasta, [P] paslaugų, [N] ir [N][P] nalogo kainos): raudonai – per pigiai, nalogui neparduodama ar per mažai kulkų, geltonai – per brangiai. Vielos už 20.000€ (bendradarbiui) ir paketai nežymimi.",
@@ -917,7 +1168,9 @@ KONST.PAGRINDINIO_KOMANDOS = {
 KONST.PAGRINDINIO_SKILTYS = {
     { "Pardavimai",     "Visų prekeivių pardavimai per 7 dienas (/visipardavimai), pažymėti tie, kurių kaina neatitinka "
                         .. "kainoraščio. Vielos už 20.000€ (bendradarbiui) ir paketai nežymimi." },
-    { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), laukimas, chato ir lango nustatymai, atnaujinimai." },
+    { "Pliusai",        "Kiekvienai laikotarpio dienai /visidarbuotojai <data>: pliusai už iškvietimus (kas 2), pardavimus "
+                        .. "(kas 3) ir minutes su darbine uniforma (kas 100, tik tą dieną surinkus 2 iškv. arba 3 pard.)." },
+    { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
 
@@ -1027,10 +1280,13 @@ TURINYS.nustatymai = function()
     end
 
     skyrius("Chatas")
+    zymimasis("slepti", "Slėpti chate eilutes, kurias renka scriptas", "/visidarbuotojai atsakymai skaičiuojant pliusus")
     zymimasis("chate", "Pranešimus rodyti ir chate", "ne tik skiltyje Statusas")
     zymimasis("pasveikinimas", "Rodyti žinutę įkėlus scriptą")
 
     skyrius("Serverio atsakymai")
+    slankiklisInt("pauze", "Pauzė tarp komandų", 300, 3000, "%d ms")
+    TPilkas("Jei serveris išmeta už flood, padidink pauzę.")
     slankiklisFloat("laukti", "Kiek laukti serverio atsakymo", 0.3, 5, "%.1f s")
     TPilkas("Pardavimuose - kiek laukti kiekvieno puslapio (prie to dar pridedamos 2 s).")
 
@@ -1365,6 +1621,185 @@ function pardavimai.kainorastis()
     imgui.EndChild()
 end
 
+-- skiltis "Pliusai"
+TURINYS.pliusai = function()
+    local P = pliusai
+    if skaityti(P.nuo) == "" then irasyti(P.nuo, os.date(DATOS_FORMATAS, os.time() - 7 * 86400)) end
+    if skaityti(P.iki) == "" then irasyti(P.iki, os.date(DATOS_FORMATAS, os.time() - 86400)) end
+    T("Pliusai", nil, true)
+    imgui.PushTextWrapPos(0)
+    TPilkas(string.format("Kiekvienai dienai %s <data>. Kas %d iškvietimai - 1 pliusas, kas %d pardavimai - 1 pliusas, kas %d min "
+        .. "su darbine uniforma - 1 pliusas, bet minutės skaičiuojamos tik tą dieną, kai surinko bent %d iškvietimus arba "
+        .. "%d pardavimus. Kiekviena diena skaičiuojama atskirai, tada sudedama. Paspaudus nicką - rodomos dienos.",
+        KOMANDOS.visidarbuotojai:match("^(/%S+)"), P.ISKV, P.PARD, P.MIN, P.ISKV, P.PARD))
+    imgui.PopTextWrapPos()
+    imgui.Separator()
+
+    -- laikotarpis
+    imgui.PushItemWidth(100)
+    imgui.InputText("Nuo##pl_nuo", P.nuo, ffi.sizeof(P.nuo))
+    imgui.SameLine()
+    imgui.InputText("Iki##pl_iki", P.iki, ffi.sizeof(P.iki))
+    imgui.PopItemWidth()
+    local function nustatyti(nuo, iki)
+        irasyti(P.nuo, os.date(DATOS_FORMATAS, nuo))
+        irasyti(P.iki, os.date(DATOS_FORMATAS, iki))
+    end
+    local dabar = os.time()
+    local savDiena = (tonumber(os.date("%w", dabar)) + 6) % 7          -- 0 = pirmadienis
+    imgui.SameLine()
+    if imgui.SmallButton("Vakar##pl_vakar") then nustatyti(dabar - 86400, dabar - 86400) end
+    imgui.SameLine()
+    if imgui.SmallButton("Ši savaitė##pl_si") then nustatyti(dabar - savDiena * 86400, dabar) end
+    imgui.SameLine()
+    if imgui.SmallButton("Praėjusi savaitė##pl_praeita") then
+        nustatyti(dabar - (savDiena + 7) * 86400, dabar - (savDiena + 1) * 86400)
+    end
+    imgui.SameLine()
+    if imgui.SmallButton("7 d.##pl_7") then nustatyti(dabar - 7 * 86400, dabar - 86400) end
+
+    if P.vyksta then
+        if imgui.SmallButton("Stabdyti##pl_stop") then P.stabdyti = true end
+        imgui.SameLine()
+        TPilkas(string.format("Renkama... %d / %d d.", P.vyksta.dabar, #P.vyksta.R.datos))
+    else
+        if spalvotasMygtukas("Skaičiuoti##pl_tikr", MYGTUKAS_ZALIAS) then P.tikrinti(skaityti(P.nuo), skaityti(P.iki)) end
+        local datos = P.datos(skaityti(P.nuo), skaityti(P.iki))
+        if datos then
+            imgui.SameLine()
+            TPilkas(string.format("%d d. - %d komandų, apie %d s", #datos, #datos,
+                math.ceil(#datos * (math.max(PAUZE / 1000, 0.3) + 0.6))))
+        end
+        if nust.dev then
+            imgui.SameLine()
+            if imgui.SmallButton("Sugeneruoti (Dev)##pl_dev") then
+                local d = P.datos(skaityti(P.nuo), skaityti(P.iki))
+                if d then P.duomenys = P.atsitiktiniai(d) end
+            end
+        end
+    end
+    if P.klaida then T(P.klaida, SPALVA_RAUDONA) end
+    imgui.Separator()
+
+    local R = P.duomenys
+    if not R then
+        if not P.vyksta then TPilkas("Duomenų dar nėra. Pasirink laikotarpį ir spausk \"Skaičiuoti\".") end
+        return
+    end
+    local datos = R.datos
+
+    -- suvestinė
+    local eil, viso = {}, { pi = 0, pp = 0, pm = 0, is = 0, iskv = 0, pard = 0, uniforma = 0 }
+    local paieska = skaityti(P.paieska):lower()
+    for _, x in ipairs(R.darbuotojai) do
+        local s = P.sumos(x, datos)
+        for _, k in ipairs({ "pi", "pp", "pm", "is", "iskv", "pard", "uniforma" }) do viso[k] = viso[k] + s[k] end
+        if paieska == "" or x.nickas:lower():find(paieska, 1, true) then eil[#eil + 1] = { x = x, s = s } end
+    end
+    table.sort(eil, function(a, b)
+        if a.s.is ~= b.s.is then return a.s.is > b.s.is end
+        return a.x.nickas:lower() < b.x.nickas:lower()
+    end)
+    local neatsake = {}
+    for _, data in ipairs(datos) do if R.neatsake and R.neatsake[data] then neatsake[#neatsake + 1] = data end end
+    T(string.format("%s%s", datos[1], #datos > 1 and (" - " .. datos[#datos] .. string.format(" (%d d.)", #datos)) or ""))
+    imgui.SameLine()
+    TPilkas(string.format("Gauta: %s   Darbuotojų: %d%s", tostring(R.gauta), #R.darbuotojai, R.sustabdyta and "   (sustabdyta)" or ""))
+    imgui.SameLine()
+    T(string.format("Iš viso pliusų: %d", viso.is), SPALVA_ZALIA)
+    if R.atsitiktiniai then T("Dev režimas: rodomi atsitiktiniai duomenys.", SPALVA_GELTONA) end
+    if #neatsake > 0 then T("Negautas atsakymas už: " .. table.concat(neatsake, ", "), SPALVA_GELTONA) end
+
+    imgui.PushItemWidth(170)
+    imgui.InputText("Ieškoti nicko##pl_paieska", P.paieska, ffi.sizeof(P.paieska))
+    imgui.PopItemWidth()
+    imgui.SameLine()
+    if imgui.SmallButton("Kopijuoti pliusus##pl_kop") then
+        local t = { string.format("Pliusai %s%s", datos[1], #datos > 1 and (" - " .. datos[#datos]) or "") }
+        for _, e in ipairs(eil) do
+            t[#t + 1] = string.format("%s - %d (iškvietimai %d -> %d, pardavimai %d -> %d, minutės su uniforma %d -> %d)",
+                e.x.nickas, e.s.is, e.s.iskv, e.s.pi, e.s.pard, e.s.pp, e.s.uniforma, e.s.pm)
+        end
+        kopijavimas.kopijuoti(table.concat(t, "\n"), "pl_kop")
+    end
+    kopijavimas.uzuomina("pl_kop")
+
+    -- lentelė
+    local apacia = imgui.GetTextLineHeightWithSpacing() + 12
+    imgui.BeginChild("##pl_lentele", imgui.ImVec2(0, -apacia), false)
+    local function stulpeliai(id)
+        lentelesStulpeliai(8, id, true)
+        imgui.SetColumnWidth(0, imgui.CalcTextSize("Vardas_Pavardenis_XXX").x + 30)
+        for k = 1, 6 do imgui.SetColumnWidth(k, imgui.CalcTextSize(k == 3 and "Min. su unif." or "+ pardavimai").x + 24) end
+    end
+    stulpeliai("##pl_st")
+    TPilkas("Nickas") imgui.NextColumn()
+    TPilkas("Iškvietimai") imgui.NextColumn()
+    TPilkas("Pardavimai") imgui.NextColumn()
+    TPilkas("Min. su unif.") imgui.NextColumn()
+    TPilkas("+ iškvietimai") imgui.NextColumn()
+    TPilkas("+ pardavimai") imgui.NextColumn()
+    TPilkas("+ minutės") imgui.NextColumn()
+    TPilkas("Pliusų") imgui.NextColumn()
+    imgui.Separator()
+    local function sk(v, spalva)
+        if v == 0 then TPilkas("0") else T(tostring(v), spalva) end
+        imgui.NextColumn()
+    end
+    for i, e in ipairs(eil) do
+        local x, s = e.x, e.s
+        local isskl = P.isskleista[x.nickas]
+        if imgui.Selectable((isskl and "- " or "+ ") .. x.nickas .. "##pl_n" .. i, false) then
+            P.isskleista[x.nickas] = not isskl or nil
+        end
+        if imgui.IsItemHovered() then imgui.SetTooltip(isskl and "Paslėpti dienas" or "Rodyti dienas") end
+        imgui.NextColumn()
+        sk(s.iskv) sk(s.pard) sk(s.uniforma)
+        sk(s.pi, SPALVA_ZALIA) sk(s.pp, SPALVA_ZALIA) sk(s.pm, SPALVA_ZALIA)
+        T(tostring(s.is), s.is > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
+        if isskl then
+            for _, data in ipairs(datos) do
+                local d = x.dienos[data]
+                TPilkas("    " .. data) imgui.NextColumn()
+                if not d then
+                    TPilkas(R.neatsake and R.neatsake[data] and "negautas atsakymas" or "nėra sąraše") imgui.NextColumn()
+                    for _ = 1, 6 do imgui.NextColumn() end
+                else
+                    local pi, pp, pm, tinka = P.dienos(d)
+                    TPilkas(tostring(d.iskv)) imgui.NextColumn()
+                    TPilkas(tostring(d.pard)) imgui.NextColumn()
+                    TPilkas(string.format("%d / %d", d.uniforma, d.viso))
+                    if imgui.IsItemHovered() then
+                        imgui.SetTooltip(d.vienasSkaicius and "Šiandienai serveris rodo tik vieną skaičių - imamas jis"
+                            or string.format("Su darbine uniforma %d min, iš viso pražaista %d min", d.uniforma, d.viso))
+                    end
+                    imgui.NextColumn()
+                    TPilkas(pi > 0 and ("+" .. pi) or "0") imgui.NextColumn()
+                    TPilkas(pp > 0 and ("+" .. pp) or "0") imgui.NextColumn()
+                    if tinka then TPilkas(pm > 0 and ("+" .. pm) or "0")
+                    else T("neskaičiuojama", SPALVA_GELTONA) end
+                    if not tinka and imgui.IsItemHovered() then
+                        imgui.SetTooltip(string.format("Tą dieną mažiau nei %d iškvietimai ir mažiau nei %d pardavimai", P.ISKV, P.PARD))
+                    end
+                    imgui.NextColumn()
+                    TPilkas(tostring(pi + pp + pm)) imgui.NextColumn()
+                end
+            end
+        end
+    end
+    stulpeliuPabaiga()
+    if #eil == 0 then TPilkas("Nieko nerasta.") end
+    imgui.EndChild()
+
+    imgui.Separator()
+    stulpeliai("##pl_suv")
+    T("Iš viso", SPALVA_GELTONA) imgui.NextColumn()
+    sk(viso.iskv) sk(viso.pard) sk(viso.uniforma)
+    sk(viso.pi, SPALVA_ZALIA) sk(viso.pp, SPALVA_ZALIA) sk(viso.pm, SPALVA_ZALIA)
+    T(tostring(viso.is), SPALVA_ZALIA) imgui.NextColumn()
+    stulpeliuPabaiga()
+end
+
 TURINYS.pakeitimai = function()
     T("Pakeitimai", nil, true)
     TPilkas("Dabartinė versija: v" .. tostring(thisScript().version) .. ". Naujausi pakeitimai viršuje.")
@@ -1660,6 +2095,9 @@ function main()
     while not isSampAvailable() do wait(100) end
 
     math.randomseed(os.time())
+    -- paskutinis pliusų skaičiavimas (kad nereiktų skaičiuoti iš naujo)
+    local pl = skaitytiJson(FAILAI.pliusai)
+    if pl and type(pl.datos) == "table" and type(pl.darbuotojai) == "table" then pliusai.duomenys = pl end
     sampRegisterChatCommand("pm", function() atidarytiMeniu() end)
 
     if nust.pasveikinimas then

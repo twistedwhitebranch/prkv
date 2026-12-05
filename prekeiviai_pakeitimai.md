@@ -1,5 +1,11 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.1.0 – Pliusai
+- Nauja skiltis „Pliusai“: kiekvienai pasirinkto laikotarpio dienai /visidarbuotojai <data>, iš kiekvieno darbuotojo eilutės imami iškvietimai, pardavimai ir minutės su darbine uniforma (antras skaičius prie „Šiandien“).
+- Pliusai skaičiuojami kiekvienai dienai atskirai ir sudedami: kas 2 iškvietimai – 1, kas 3 pardavimai – 1, kas 100 min su uniforma – 1, bet minutės skaičiuojamos tik tą dieną, kai surinko bent 2 iškvietimus arba 3 pardavimus. Pasirinkus vieną dieną – tik ji.
+- Lentelė: nickas, iškvietimai, pardavimai, minutės su uniforma, pliusai už kiekvieną ir iš viso; paspaudus nicką – kiekviena diena atskirai (kur minutės neskaičiuotos – parašyta). Apačioje – iš viso, mygtukai Vakar / Ši savaitė / Praėjusi savaitė / 7 d., „Kopijuoti pliusus“, paieška. Paskutinis skaičiavimas išsaugomas.
+- Nustatymuose – pauzė tarp komandų ir „Slėpti chate eilutes, kurias renka scriptas“.
+
 ## 1.0.0 – Pirma versija
 - Atskiras Prekeivių meniu (/pm) su tokia pat išvaizda, nustatymais, automatiniais atnaujinimais iš GitHub ir versijos pasirinkimu (/pmversija) kaip DPKT meniu.
 - Skiltis „Pardavimai“: /visipardavimai – visų prekeivių pardavimai per 7 dienas, perverčiami visi puslapiai. Kiekviena kaina palyginama su kainoraščiu (įprasta, [P] paslaugų, [N] ir [N][P] nalogo kainos): raudonai – per pigiai, nalogui neparduodama ar per mažai kulkų, geltonai – per brangiai. Vielos už 20.000€ (bendradarbiui) ir paketai nežymimi.
