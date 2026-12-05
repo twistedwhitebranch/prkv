@@ -1,5 +1,11 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.3.1 – Žinučių atstatymas
+- /dzinute, /dzinute2: jei po išsaugojimo eilutė serveryje kitokia (pvz. ištrinta), įvestas tekstas lieka laukelyje – nereikia rašyti iš naujo, tik pataisyti ir išsaugoti dar kartą.
+- Prie eilučių, kurias pakeitė išsaugojimas, – mygtukas „Buvusi“: grąžina į laukelį tai, kas buvo prieš išsaugojimą.
+- „Ankstesnės versijos“: kiekvieną kartą nuskaičius ir prieš išsaugant įsimenama visa žinutė (iki 20 versijų, lieka ir perkrovus žaidimą). Pasirinkus versiją ji įkeliama į laukelius, užvedus pelę – peržiūra.
+- Eilutės ilgio skaitiklis: per ilgos eilutės (daugiau nei 128 simb. su spalvų kodais) pažymimos raudonai ir apie jas įspėjama prieš išsaugant – tokią eilutę serveris ištrina.
+
 ## 1.3.0 – /rlogas
 - Nauja skiltis „/rlogas“ (grupė „Direktorius“): pasirenki datą ar laikotarpį (Šiandien / Vakar / 3 d. / 7 d.), scriptas pats atidaro /rlogas ir verčia puslapius, kol pasiekia senesnes nei pasirinkta data žinutes arba puslapiai baigiasi. Serverio langų nerodo, galima sustabdyti.
 - Visos žinutės rodomos vienoje vietoje nuo seniausios (arba „Naujausi viršuje“): laikas, nickas, tekstas. Paieška tekste, filtras pagal nicką, „Kas kiek rašė“ (paspaudus nicką – rodomos tik jo žinutės), „Kopijuoti viską“, paspaudus eilutę – ji nukopijuojama.

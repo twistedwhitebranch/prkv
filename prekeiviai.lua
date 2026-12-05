@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.3.0")
+script_version("1.3.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -71,6 +71,7 @@ local FAILAI = {
     nustatymai  = DUOMENU_APLANKAS .. "\\nustatymai.json",
     pliusai     = DUOMENU_APLANKAS .. "\\pliusai.json",      -- paskutinis pliusų skaičiavimas
     rlogas      = DUOMENU_APLANKAS .. "\\rlogas.json",       -- paskutinis /rlogas nuskaitymas
+    dzinutes    = DUOMENU_APLANKAS .. "\\dzinutes.json",     -- /dzinute, /dzinute2 ankstesnės versijos
     atnaujinta  = DUOMENU_APLANKAS .. "\\atnaujinta.txt",   -- po atnaujinimo: iš kurios versijos
 }
 
@@ -797,6 +798,9 @@ local dzinutes = {
     { id = "dzinute",  komanda = "/dzinute",  pavadinimas = "/dzinute", rodytiPerziura = new.bool(true) },
     { id = "dzinute2", komanda = "/dzinute2", pavadinimas = "/dzinute2", suRangu = true, rodytiPerziura = new.bool(true) },
     TUSCIA = "nėra", BUFERIS = 512,
+    MAX_ILGIS = 128,    -- SA-MP įvedimo lauko riba (cp1257 simboliais, su spalvų kodais); ilgesnę serveris ištrina
+    MAX_VERSIJU = 20,
+    istorija = {},      -- [id] = { {laikas, eilutes = {tekstai}, rangas} } naujausia pirma (išsaugoma faile)
 }
 -- kiekvienai: eilutes = { {nr, idx (sąrašo eilutė), tekstas (UTF-8 su {RRGGBB}), buf} }, rangai, rangas,
 -- rangoIdx, gauta, klaida, perziura (lango "Atnaujinta" tekstas), info (įvedimo lango tekstas), skiriasi
@@ -893,7 +897,35 @@ local function dzAtidaryti(Z)
     return nil, "Nepavyko atidaryti žinučių sąrašo."
 end
 
+-- serverio būsena -> versijų istorija (jei skiriasi nuo paskutinės)
+local function dzIsaugotiVersija(Z, eilutes, rangas)
+    local tekstai = {}
+    for i, e in ipairs(eilutes) do tekstai[i] = e.tekstas end
+    local ist = dzinutes.istorija[Z.id] or {}
+    dzinutes.istorija[Z.id] = ist
+    local p = ist[1]
+    if p and #p.eilutes == #tekstai and p.rangas == rangas then
+        local tas = true
+        for i, t in ipairs(tekstai) do if p.eilutes[i] ~= t then tas = false break end end
+        if tas then return end
+    end
+    table.insert(ist, 1, { laikas = os.date("%Y-%m-%d %H:%M:%S"), eilutes = tekstai, rangas = rangas })
+    while #ist > dzinutes.MAX_VERSIJU do table.remove(ist) end
+    rasytiJson(FAILAI.dzinutes, dzinutes.istorija)
+end
+
+-- tekstas į eilutės laukelį (ne ilgesnis nei buferis)
+local function dzIrasyti(buf, t)
+    ffi.copy(buf, tostring(t or ""):sub(1, dzinutes.BUFERIS - 1))
+end
+
+-- ilgis serveriui (cp1257, su spalvų kodais)
+local function dzIlgis(t)
+    return #saugusLtu(t)
+end
+
 local function dzPritaikyti(Z, s)
+    if not Z.dev then dzIsaugotiVersija(Z, s.eilutes, s.rangas) end
     Z.eilutes, Z.rangoIdx, Z.rangas = {}, s.rangoIdx, s.rangas
     for _, e in ipairs(s.eilutes) do
         local buf = new.char[dzinutes.BUFERIS]()
@@ -997,6 +1029,11 @@ function dzinutes.issaugoti(Z, naujasRangas)
         local d, kl = dzAtidaryti(Z)
         if not d then return kl end
         local siusta = {}
+        -- būsena prieš išsaugojimą: į istoriją ir eilučių „Buvusi“ mygtukams
+        local pries = dzinutes.isskaidyti(d.tekstas)
+        dzIsaugotiVersija(Z, pries.eilutes, pries.rangas)
+        Z.buvusios = {}
+        for _, e in ipairs(pries.eilutes) do Z.buvusios[e.nr] = e.tekstas end
 
         if naujasRangas then
             local s = dzinutes.isskaidyti(d.tekstas)
@@ -1055,11 +1092,14 @@ function dzinutes.issaugoti(Z, naujasRangas)
             local s = siusta[e.nr]
             if s and apkarpyti(s) ~= apkarpyti(e.tekstas) then
                 Z.skiriasi[e.nr] = s
+                dzIrasyti(e.buf, s)     -- įvestas tekstas lieka laukelyje: nereikia rašyti iš naujo
                 blogu = blogu + 1
             end
         end
         if blogu > 0 then
-            return string.format("%d eil. serveryje skiriasi nuo įvesto teksto (pažymėtos geltonai).", blogu)
+            return string.format("%d eil. serveryje skiriasi nuo įvesto teksto (pažymėtos geltonai). Įvestas tekstas "
+                .. "paliktas laukelyje – pataisyk ir išsaugok dar kartą, arba spausk „Buvusi“, kad grąžintum, kas buvo prieš "
+                .. "išsaugojimą.", blogu)
         end
         pranesimas(string.format("%s: išsaugota %d eil.%s", Z.pavadinimas, #pak,
             naujasRangas and (" Rangas: " .. tostring(Z.rangas) .. ".") or ""))
@@ -1568,6 +1608,12 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.3.1", pavadinimas = "Žinučių atstatymas", pakeitimai = {
+        "/dzinute, /dzinute2: jei po išsaugojimo eilutė serveryje kitokia (pvz. ištrinta), įvestas tekstas lieka laukelyje – nereikia rašyti iš naujo, tik pataisyti ir išsaugoti dar kartą.",
+        "Prie eilučių, kurias pakeitė išsaugojimas, – mygtukas „Buvusi“: grąžina į laukelį tai, kas buvo prieš išsaugojimą.",
+        "„Ankstesnės versijos“: kiekvieną kartą nuskaičius ir prieš išsaugant įsimenama visa žinutė (iki 20 versijų, lieka ir perkrovus žaidimą). Pasirinkus versiją ji įkeliama į laukelius, užvedus pelę – peržiūra.",
+        "Eilutės ilgio skaitiklis: per ilgos eilutės (daugiau nei 128 simb. su spalvų kodais) pažymimos raudonai ir apie jas įspėjama prieš išsaugant – tokią eilutę serveris ištrina.",
+    } },
     { versija = "1.3.0", pavadinimas = "/rlogas", pakeitimai = {
         "Nauja skiltis „/rlogas“ (grupė „Direktorius“): pasirenki datą ar laikotarpį (Šiandien / Vakar / 3 d. / 7 d.), scriptas pats atidaro /rlogas ir verčia puslapius, kol pasiekia senesnes nei pasirinkta data žinutes arba puslapiai baigiasi. Serverio langų nerodo, galima sustabdyti.",
         "Visos žinutės rodomos vienoje vietoje nuo seniausios (arba „Naujausi viršuje“): laikas, nickas, tekstas. Paieška tekste, filtras pagal nicką, „Kas kiek rašė“ (paspaudus nicką – rodomos tik jo žinutės), „Kopijuoti viską“, paspaudus eilutę – ji nukopijuojama.",
@@ -2266,10 +2312,6 @@ local function dzSpalvotai(tekstas, numatyta)
     if pirmas then imgui.TextUnformatted(" ") end
 end
 
-local function dzIrasyti(buf, t)
-    ffi.copy(buf, tostring(t or ""):sub(1, dzinutes.BUFERIS - 1))
-end
-
 local function dzIskarpine()
     local t = imgui.GetClipboardText and imgui.GetClipboardText()
     if t ~= nil and type(t) ~= "string" then t = ffi.string(t) end
@@ -2292,7 +2334,7 @@ local function dzSkiltis(Z)
     imgui.Separator()
 
     if spalvotasMygtukas((Z.eilutes and "Nuskaityti iš naujo" or "Nuskaityti") .. "##dz_sk" .. Z.id, MYGTUKAS_ZALIAS) then
-        Z.skiriasi = nil
+        Z.skiriasi, Z.buvusios = nil, nil
         dzinutes.nuskaityti(Z)
     end
     if not Z.eilutes then
@@ -2308,12 +2350,18 @@ local function dzSkiltis(Z)
     imgui.SameLine()
     if viso > 0 then
         if spalvotasMygtukas(string.format("Išsaugoti (%d)##dz_is%s", viso, Z.id), MYGTUKAS_ZALIAS) then
-            local nr = {}
-            for _, p in ipairs(pak) do nr[#nr + 1] = tostring(p.e.nr) end
+            local nr, ilgos = {}, {}
+            for _, p in ipairs(pak) do
+                nr[#nr + 1] = tostring(p.e.nr)
+                local ilgis = dzIlgis(p.naujas)
+                if ilgis > dzinutes.MAX_ILGIS then ilgos[#ilgos + 1] = string.format("%d (%d simb.)", p.e.nr, ilgis) end
+            end
             local naujas = rangasKeiciamas and Z.naujasRangas or nil
-            paklausti(string.format("Išsaugoti %s?%s%s", Z.komanda,
+            paklausti(string.format("Išsaugoti %s?%s%s%s", Z.komanda,
                 #nr > 0 and ("\nPakeistos eilutės: " .. table.concat(nr, ", ")) or "",
-                naujas and ("\nRangas: " .. tostring(Z.rangas) .. " -> " .. naujas.pavadinimas) or ""),
+                naujas and ("\nRangas: " .. tostring(Z.rangas) .. " -> " .. naujas.pavadinimas) or "",
+                #ilgos > 0 and string.format("\n\nDĖMESIO: per ilgos eilutės (daugiausia %d simb. su spalvų kodais): %s.\n"
+                    .. "Serveris jas greičiausiai ištrins – geriau sutrumpink.", dzinutes.MAX_ILGIS, table.concat(ilgos, ", ")) or ""),
                 function() dzinutes.issaugoti(Z, naujas) Z.naujasRangas = nil end)
         end
         imgui.SameLine()
@@ -2396,6 +2444,35 @@ local function dzSkiltis(Z)
         end
     end
 
+    -- ankstesnės versijos: įkeliamos į laukelius (serveryje niekas nepasikeičia, kol neišsaugai)
+    local ist = dzinutes.istorija[Z.id]
+    if ist and #ist > 0 then
+        imgui.AlignTextToFramePadding()
+        TPilkas("Ankstesnės versijos:")
+        imgui.SameLine()
+        imgui.PushItemWidth(300)
+        if imgui.BeginCombo("##dz_ver" .. Z.id, "Įkelti į laukelius...") then
+            for i, v in ipairs(ist) do
+                local netuscios = 0
+                for _, t in ipairs(v.eilutes) do if apkarpyti(nuimtiSpalvas(t)) ~= "" then netuscios = netuscios + 1 end end
+                if imgui.Selectable(string.format("%s  (%d eil.)%s##dz_v%d", v.laikas, netuscios, i == 1 and "  - naujausia" or "", i), false) then
+                    for j, e in ipairs(Z.eilutes) do dzIrasyti(e.buf, v.eilutes[j] or "") end
+                end
+                if imgui.IsItemHovered() then
+                    imgui.BeginTooltip()
+                    for _, t in ipairs(v.eilutes) do if apkarpyti(nuimtiSpalvas(t)) ~= "" then dzSpalvotai(t) end end
+                    imgui.EndTooltip()
+                end
+            end
+            imgui.EndCombo()
+        end
+        imgui.PopItemWidth()
+        if imgui.IsItemHovered() then
+            imgui.SetTooltip("Kiekvieną kartą nuskaičius ar prieš išsaugant įsimenama, kas buvo serveryje.\n"
+                .. "Pasirinkus versiją jos eilutės įrašomos į laukelius – tada spausk „Išsaugoti“.")
+        end
+    end
+
     -- spalvos: paspaudus nukopijuojamas kodas
     local spalvos, matyta = {}, {}
     for _, hex in ipairs({ "FFFFFF", "00FF00", "FF0000", "FFFF00" }) do spalvos[#spalvos + 1], matyta[hex] = hex, true end
@@ -2425,7 +2502,7 @@ local function dzSkiltis(Z)
     local perziurosAukstis = perziura and math.floor(liko * 0.4) or 0
     imgui.BeginChild("##dz_eil" .. Z.id, imgui.ImVec2(0, perziura and -(perziurosAukstis + 8) or 0), false)
     local nrPlotis = imgui.CalcTextSize("99.").x + 10
-    local mygtPlotis = imgui.CalcTextSize("Kop.Atstatyti").x + 40
+    local mygtPlotis = imgui.CalcTextSize("Kop.AtstatytiBuvusi000/000").x + 70
     for i, e in ipairs(Z.eilutes) do
         local dabar = ffi.string(e.buf)
         local pakeista = dabar ~= e.tekstas
@@ -2433,7 +2510,8 @@ local function dzSkiltis(Z)
         if Z.skiriasi and Z.skiriasi[e.nr] then
             T(e.nr .. ".", SPALVA_GELTONA)
             if imgui.IsItemHovered() then
-                imgui.SetTooltip("Serveryje kitaip nei įvesta.\nĮvesta: " .. Z.skiriasi[e.nr] .. "\nServeryje: " .. e.tekstas)
+                imgui.SetTooltip("Serveryje kitaip nei įvesta (laukelyje paliktas įvestas tekstas).\nĮvesta: " .. Z.skiriasi[e.nr]
+                    .. "\nServeryje: " .. (e.tekstas ~= "" and e.tekstas or "(tuščia)"))
             end
         elseif pakeista then
             T(e.nr .. ".", SPALVA_GELTONA)
@@ -2463,6 +2541,27 @@ local function dzSkiltis(Z)
         if pakeista then
             imgui.SameLine()
             if imgui.SmallButton("Atstatyti##dz_a" .. Z.id .. i) then dzIrasyti(e.buf, e.tekstas) end
+            if imgui.IsItemHovered() then imgui.SetTooltip("Grąžinti tai, kas dabar serveryje") end
+        end
+        -- kas buvo prieš paskutinį išsaugojimą
+        local buvusi = Z.buvusios and Z.buvusios[e.nr]
+        if buvusi and buvusi ~= e.tekstas and buvusi ~= dabar then
+            imgui.SameLine()
+            if imgui.SmallButton("Buvusi##dz_b" .. Z.id .. i) then dzIrasyti(e.buf, buvusi) end
+            if imgui.IsItemHovered() then
+                imgui.BeginTooltip()
+                TPilkas("Prieš išsaugojimą buvo (įrašys į laukelį):")
+                dzSpalvotai(buvusi ~= "" and buvusi or "(tuščia)")
+                imgui.EndTooltip()
+            end
+        end
+        local ilgis = dzIlgis(dabar)
+        if ilgis > dzinutes.MAX_ILGIS - 15 then
+            imgui.SameLine()
+            T(string.format("%d/%d", ilgis, dzinutes.MAX_ILGIS), ilgis > dzinutes.MAX_ILGIS and SPALVA_RAUDONA or SPALVA_GELTONA)
+            if imgui.IsItemHovered() then
+                imgui.SetTooltip(string.format("Ilgis su spalvų kodais ir tarpais. Daugiau nei %d simb. eilutę serveris ištrina.", dzinutes.MAX_ILGIS))
+            end
         end
     end
     imgui.EndChild()
@@ -2926,6 +3025,8 @@ function main()
     -- paskutinis pliusų skaičiavimas (kad nereiktų skaičiuoti iš naujo)
     local pl = skaitytiJson(FAILAI.pliusai)
     if pl and type(pl.datos) == "table" and type(pl.darbuotojai) == "table" then pliusai.duomenys = pl end
+    local dzi = skaitytiJson(FAILAI.dzinutes)
+    if dzi then dzinutes.istorija = dzi end
     local rl = skaitytiJson(FAILAI.rlogas)
     if rl and type(rl.irasai) == "table" then
         rlogas.duomenys = rl
