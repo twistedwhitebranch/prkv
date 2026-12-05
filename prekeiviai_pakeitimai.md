@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.1.1 – Atnaujinimų pataisymas
+- Pataisyta: atnaujinimai rašydavo „Nepavyko pasiekti GitHub“, kol nebuvo sukurtas config\prekeiviai aplankas (jis atsirasdavo tik pakeitus kurį nors nustatymą). Dabar aplankas sukuriamas paleidus scriptą.
+
 ## 1.1.0 – Pliusai
 - Nauja skiltis „Pliusai“: kiekvienai pasirinkto laikotarpio dienai /visidarbuotojai <data>, iš kiekvieno darbuotojo eilutės imami iškvietimai, pardavimai ir minutės su darbine uniforma (antras skaičius prie „Šiandien“).
 - Pliusai skaičiuojami kiekvienai dienai atskirai ir sudedami: kas 2 iškvietimai – 1, kas 3 pardavimai – 1, kas 100 min su uniforma – 1, bet minutės skaičiuojamos tik tą dieną, kai surinko bent 2 iškvietimus arba 3 pardavimus. Pasirinkus vieną dieną – tik ji.

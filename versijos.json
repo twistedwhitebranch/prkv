@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.1.1",
+   "failas": "versijos/prekeiviai111.lua",
+   "pastaba": "Atnaujinimų pataisymas"
+  },
+  {
    "versija": "1.1.0",
    "failas": "versijos/prekeiviai110.lua",
    "pastaba": "Pliusai"

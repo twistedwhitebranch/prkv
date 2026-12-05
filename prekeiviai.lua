@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.1.0")
+script_version("1.1.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -862,6 +862,14 @@ end
 -- parsisiunčia failą; grąžina true, jei pavyko (laukia ne ilgiau kaip 20 s)
 -- beLaiko: nepridėti ?t=... (adresams, kurie jau turi "?", pvz. sarg.lt)
 function atnaujinimai.parsisiusti(url, kelias, beLaiko)
+    -- į neegzistuojantį aplanką downloadUrlToFile nieko neįrašo (o config\\prekeiviai sukuriamas tik
+    -- išsaugant nustatymus), todėl aplanką susikuriam čia
+    local aplankas = kelias:match("^(.*)\\[^\\]+$")
+    if aplankas and not doesDirectoryExist(aplankas) then
+        local config = aplankas:match("^(.*)\\[^\\]+$")
+        if config and not doesDirectoryExist(config) then createDirectory(config) end
+        createDirectory(aplankas)
+    end
     os.remove(kelias)
     local baigta = false
     local statusai = require("moonloader").download_status
@@ -1143,6 +1151,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.1.1", pavadinimas = "Atnaujinimų pataisymas", pakeitimai = {
+        "Pataisyta: atnaujinimai rašydavo „Nepavyko pasiekti GitHub“, kol nebuvo sukurtas config\\prekeiviai aplankas (jis atsirasdavo tik pakeitus kurį nors nustatymą). Dabar aplankas sukuriamas paleidus scriptą.",
+    } },
     { versija = "1.1.0", pavadinimas = "Pliusai", pakeitimai = {
         "Nauja skiltis „Pliusai“: kiekvienai pasirinkto laikotarpio dienai /visidarbuotojai <data>, iš kiekvieno darbuotojo eilutės imami iškvietimai, pardavimai ir minutės su darbine uniforma (antras skaičius prie „Šiandien“).",
         "Pliusai skaičiuojami kiekvienai dienai atskirai ir sudedami: kas 2 iškvietimai – 1, kas 3 pardavimai – 1, kas 100 min su uniforma – 1, bet minutės skaičiuojamos tik tą dieną, kai surinko bent 2 iškvietimus arba 3 pardavimus. Pasirinkus vieną dieną – tik ji.",
@@ -2095,6 +2106,9 @@ function main()
     while not isSampAvailable() do wait(100) end
 
     math.randomseed(os.time())
+    local config = getWorkingDirectory() .. "\\config"
+    if not doesDirectoryExist(config) then createDirectory(config) end
+    if not doesDirectoryExist(DUOMENU_APLANKAS) then createDirectory(DUOMENU_APLANKAS) end
     -- paskutinis pliusų skaičiavimas (kad nereiktų skaičiuoti iš naujo)
     local pl = skaitytiJson(FAILAI.pliusai)
     if pl and type(pl.datos) == "table" and type(pl.darbuotojai) == "table" then pliusai.duomenys = pl end
