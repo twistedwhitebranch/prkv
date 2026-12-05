@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.3.4 – Kabutės žinutėse
+- /dzinute, /dzinute2: serveris nepriima simbolio ' (išsaugo kaip \'), todėl, jei jis yra eilutėse, rodomas įspėjimas ir mygtukas „Pakeisti ' į .“ – pvz. 300'000€ ir 300\'000€ tampa 300.000€.
+
 ## 1.3.3 – Žinučių išsaugojimo pataisymas
 - /dzinute, /dzinute2: pataisyta „Paspaudus Redaguoti (2 eilutė) atsidarė netikėtas langas: Direktoriaus žinutės (2)“ – kai serveris po išsaugotos eilutės sąrašą atsiųsdavo pavėluotai ar du kartus, scriptas paspausdavo ne tame lange. Dabar visada imamas naujausias serverio langas, o jei vietoj įvedimo lango vėl ateina sąrašas – bandoma dar kartą.
 - Jei išsaugojimas nutrūko, vėl paspaudus „Išsaugoti“ bus išsaugotos likusios eilutės (jau išsaugotos tiesiog įrašomos dar kartą).

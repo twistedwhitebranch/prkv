@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.3.3")
+script_version("1.3.4")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1641,6 +1641,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.3.4", pavadinimas = "Kabutės žinutėse", pakeitimai = {
+        "/dzinute, /dzinute2: serveris nepriima simbolio ' (išsaugo kaip \\'), todėl, jei jis yra eilutėse, rodomas įspėjimas ir mygtukas „Pakeisti ' į .“ – pvz. 300'000€ ir 300\\'000€ tampa 300.000€.",
+    } },
     { versija = "1.3.3", pavadinimas = "Žinučių išsaugojimo pataisymas", pakeitimai = {
         "/dzinute, /dzinute2: pataisyta „Paspaudus Redaguoti (2 eilutė) atsidarė netikėtas langas: Direktoriaus žinutės (2)“ – kai serveris po išsaugotos eilutės sąrašą atsiųsdavo pavėluotai ar du kartus, scriptas paspausdavo ne tame lange. Dabar visada imamas naujausias serverio langas, o jei vietoj įvedimo lango vėl ateina sąrašas – bandoma dar kartą.",
         "Jei išsaugojimas nutrūko, vėl paspaudus „Išsaugoti“ bus išsaugotos likusios eilutės (jau išsaugotos tiesiog įrašomos dar kartą).",
@@ -2514,6 +2517,21 @@ local function dzSkiltis(Z)
             imgui.SetTooltip("Kiekvieną kartą nuskaičius ar prieš išsaugant įsimenama, kas buvo serveryje.\n"
                 .. "Pasirinkus versiją jos eilutės įrašomos į laukelius – tada spausk „Išsaugoti“.")
         end
+    end
+
+    -- serveris ' nepriima (išsaugo kaip \'), todėl pasiūlom pakeisti tašku (300'000€ -> 300.000€)
+    local suKabute = 0
+    for _, e in ipairs(Z.eilutes) do if ffi.string(e.buf):find("'", 1, true) then suKabute = suKabute + 1 end end
+    if suKabute > 0 then
+        T(string.format("%d eil. yra simbolis ' – serveris jį išsaugo kaip \\'.", suKabute), SPALVA_GELTONA)
+        imgui.SameLine()
+        if imgui.SmallButton("Pakeisti ' į .##dz_kab" .. Z.id) then
+            for _, e in ipairs(Z.eilutes) do
+                local t = ffi.string(e.buf)
+                if t:find("'", 1, true) then dzIrasyti(e.buf, (t:gsub("\\'", "."):gsub("'", "."))) end
+            end
+        end
+        if imgui.IsItemHovered() then imgui.SetTooltip("Pvz. 300'000€ ir 300\\'000€ -> 300.000€ (tik laukeliuose, tada spausk „Išsaugoti“)") end
     end
 
     -- spalvos: paspaudus nukopijuojamas kodas
