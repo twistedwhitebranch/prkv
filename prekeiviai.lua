@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.3.1")
+script_version("1.3.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -683,7 +683,7 @@ function pliusai.datos(nuoT, ikiT)
     local nuo, iki = datosLaikas(nuoT or ""), datosLaikas(ikiT or "")
     if not nuo then return nil, "Netinkama pradžios data. Formatas MMMM-MM-DD." end
     if not iki then return nil, "Netinkama pabaigos data. Formatas MMMM-MM-DD." end
-    if nuo > os.time() then return nil, "Pradžios data negali būti ateityje." end
+    if nuo > datosLaikas(os.date(DATOS_FORMATAS)) then return nil, "Pradžios data negali būti ateityje." end
     if iki < nuo then return nil, "Pabaigos data negali būti ankstesnė už pradžios." end
     local dienu = math.floor((iki - nuo) / 86400 + 0.5) + 1
     if dienu > pliusai.MAX_DIENU then return nil, string.format("Daugiausia %d dienų vienu kartu.", pliusai.MAX_DIENU) end
@@ -1108,10 +1108,11 @@ function dzinutes.issaugoti(Z, naujasRangas)
 end
 
 ---------------------------------------------------------------- POKALBIŲ IŠRAŠAS (/rlogas)
--- /rlogas -> įvedimo langas "Pokalbių išrašas 1": ~20 eilučių "[2026-12-04 23:19:56] Nickas: tekstas"
+-- /rlogas <data> -> langas "Pokalbių išrašas 1": ~20 eilučių "[2026-12-04 23:19:56] Nickas: tekstas"
 -- (naujausios viršuje), apačioje "Galima įvesti puslapio numerį:", mygtukai Toliau / Atšaukti.
--- Scriptas verčia puslapius pats (įveda kito puslapio numerį) ir sustoja, kai pasiekia senesnes nei
--- pasirinkta „nuo“ data žinutes, puslapiai baigiasi ar kartojasi.
+-- Kiekvienai pasirinktai dienai scriptas parašo /rlogas <data> ir verčia visus tos dienos puslapius
+-- (įveda kito puslapio numerį), kol pasiekia paskutinį (jame mygtukas „Atgal“ vietoj „Toliau“) ar puslapiai
+-- ima kartotis; tada - kita diena.
 local rlogas = {
     id = "rlogas", komanda = "/rlogas", pavadinimas = "/rlogas",
     duomenys = nil,       -- { irasai = { {data, laikas, nickas, tekstas} } (seniausi pirmi), nuo, iki, puslapiu, gauta, ... }
@@ -1139,75 +1140,93 @@ function rlogas.eilute(e)
     return string.format("[%s %s] %s%s", e.data, e.laikas, e.nickas ~= "" and (e.nickas .. ": ") or "", e.tekstas)
 end
 
+-- vienos dienos visi puslapiai: /rlogas <data> -> "Pokalbių išrašas 1" -> įvedam 2, 3, ... kol baigiasi
+-- grąžina įrašus (seniausi pirmi), puslapių skaičių, pabaigos priežastį arba nil, klaida
+local function rlDiena(R, data, diena, dienu)
+    prieiga.klaida = nil
+    prieiga.pauze()
+    siusti(string.format("%s %s", R.komanda, data))
+    local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+    local matyta, atvirkstine = {}, {}
+    local puslapiu, ankstesnis, ankstesnisTekstas, pabaiga = 0, 0, nil, nil
+    while true do
+        if prieiga.klaida then return nil, "Neturi prieigos prie " .. R.komanda .. "." end
+        if not d then pabaiga = puslapiu > 0 and "baigėsi" or "serveris nieko neparodė" break end
+        -- bet koks pokalbių išrašo langas (stilius nesvarbus)
+        if not (d.antraste:find("išraš", 1, true) or dzU8(d.tekstas):find("puslapio numer", 1, true)) then
+            local a = d.antraste
+            dzUzdaryti(d)
+            d = nil
+            if puslapiu == 0 then return nil, "Netikėtas serverio langas: " .. a end
+            pabaiga = "baigėsi"
+            break
+        end
+        local nr = tonumber(d.antraste:match("(%d+)%s*$"))
+        if (nr and puslapiu > 0 and nr <= ankstesnis) or d.tekstas == ankstesnisTekstas then pabaiga = "baigėsi" break end
+        local irasai = rlogas.puslapis(d.tekstas)
+        if #irasai == 0 then pabaiga = puslapiu > 0 and "baigėsi" or "žinučių nėra" break end
+        ankstesnis, ankstesnisTekstas = nr or (ankstesnis + 1), d.tekstas
+        puslapiu = puslapiu + 1
+        for _, e in ipairs(irasai) do
+            local raktas = e.data .. e.laikas .. e.nickas .. e.tekstas
+            if not matyta[raktas] then
+                matyta[raktas] = true
+                atvirkstine[#atvirkstine + 1] = e
+            end
+        end
+        R.vyksta.puslapis, R.vyksta.data = puslapiu, data
+        eiga.tekstas = string.format("/rlogas %s (%d / %d d.): %d psl., %d žinučių", data, diena, dienu, puslapiu, #atvirkstine)
+        -- paskutiniame puslapyje vietoj „Toliau“ yra „Atgal“: jį jau surinkom, toliau nebėra
+        local m1 = nuimtiSpalvas(dzU8(d.m1))
+        if m1:find("Atgal", 1, true) and not m1:find("Toliau", 1, true) then pabaiga = "baigėsi" break end
+        if R.stabdyti then pabaiga = "sustabdyta" break end
+        if puslapiu >= R.MAX_PUSLAPIU then pabaiga = "pasiektas " .. R.MAX_PUSLAPIU .. " psl. limitas" break end
+        wait(math.max(math.floor(PAUZE * 0.3), 100))
+        dzAtsakyti(d, 1, -1, tostring(ankstesnis + 1))
+        d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+    end
+    dzUzdaryti(d)
+    -- puslapiuose naujausios viršuje: apverčiam
+    local irasai = {}
+    for i = #atvirkstine, 1, -1 do irasai[#irasai + 1] = atvirkstine[i] end
+    return irasai, puslapiu, pabaiga
+end
+
 function rlogas.skaityti(nuoT, ikiT)
     local R = rlogas
-    local nuo, iki = datosLaikas(nuoT or ""), datosLaikas(ikiT or "")
-    if not nuo or not iki then R.klaida = "Netinkama data. Formatas MMMM-MM-DD." return end
-    if iki < nuo then R.klaida = "Pabaigos data negali būti ankstesnė už pradžios." return end
-    nuoT, ikiT = os.date(DATOS_FORMATAS, nuo), os.date(DATOS_FORMATAS, iki)
+    local datos, kl = pliusai.datos(nuoT, ikiT)
+    if not datos then R.klaida = kl return end
     if nust.dev then
-        R.klaida, R.duomenys = nil, R.atsitiktiniai(nuoT, ikiT)
+        R.klaida, R.duomenys = nil, R.atsitiktiniai(datos[1], datos[#datos])
         return
     end
     R.stabdyti = false
-    R.vyksta = { puslapis = 0, irasu = 0 }
-    dzVeiksmas(R, "/rlogas " .. nuoT .. (nuoT ~= ikiT and (" - " .. ikiT) or ""), function()
-        local D = { irasai = {}, nuo = nuoT, iki = ikiT, puslapiu = 0 }
-        local matyta, atvirkstine = {}, {}
-        prieiga.klaida = nil
-        prieiga.pauze()
-        siusti(R.komanda)
-        local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
-        local ankstesnis, ankstesnisTekstas = 0, nil
-        local pabaiga
-        while true do
-            if prieiga.klaida then R.vyksta = nil return "Neturi prieigos prie " .. R.komanda .. "." end
-            if not d then pabaiga = D.puslapiu > 0 and "puslapiai baigėsi" or nil break end
-            local nr = tonumber(d.antraste:match("(%d+)%s*$"))
-            if not d.antraste:find("išrašas", 1, true) or (d.stilius ~= 1 and d.stilius ~= 3) then
-                if D.puslapiu == 0 then
-                    local a = d.antraste
-                    dzUzdaryti(d)
-                    R.vyksta = nil
-                    return "Netikėtas serverio langas: " .. a
-                end
-                dzUzdaryti(d) d = nil pabaiga = "puslapiai baigėsi" break
+    R.vyksta = { puslapis = 0, irasu = 0, diena = 0, dienu = #datos }
+    dzVeiksmas(R, "/rlogas " .. datos[1] .. (#datos > 1 and (" - " .. datos[#datos]) or ""), function()
+        eiga.viso = #datos
+        local D = { irasai = {}, nuo = datos[1], iki = datos[#datos], puslapiu = 0, dienos = {} }
+        for i, data in ipairs(datos) do
+            if R.stabdyti then break end
+            R.vyksta.diena, R.vyksta.puslapis = i, 0
+            eiga.dabar = i - 1
+            local irasai, puslapiu, pabaiga = rlDiena(R, data, i, #datos)
+            if not irasai then
+                R.vyksta = nil
+                return puslapiu     -- klaida
             end
-            if (nr and nr <= ankstesnis) or d.tekstas == ankstesnisTekstas then pabaiga = "puslapiai baigėsi" break end
-            local irasai = rlogas.puslapis(d.tekstas)
-            if #irasai == 0 then pabaiga = "puslapiai baigėsi" break end
-            ankstesnis, ankstesnisTekstas = nr or (ankstesnis + 1), d.tekstas
-            D.puslapiu = D.puslapiu + 1
-            local senesniu = 0
-            for _, e in ipairs(irasai) do
-                local raktas = e.data .. e.laikas .. e.nickas .. e.tekstas
-                if e.data < nuoT then
-                    senesniu = senesniu + 1
-                elseif e.data <= ikiT and not matyta[raktas] then
-                    matyta[raktas] = true
-                    atvirkstine[#atvirkstine + 1] = e
-                end
-            end
-            R.vyksta.puslapis, R.vyksta.irasu = D.puslapiu, #atvirkstine
-            eiga.tekstas = string.format("/rlogas: %d psl., %d žinučių (%s)", D.puslapiu, #atvirkstine, irasai[#irasai].data)
-            -- naujausi viršuje: kai visas puslapis senesnis už "nuo" - toliau tik dar senesni
-            if senesniu == #irasai or irasai[#irasai].data < nuoT then pabaiga = "pasiekta " .. nuoT break end
-            if R.stabdyti then pabaiga = "sustabdyta" break end
-            if D.puslapiu >= R.MAX_PUSLAPIU then pabaiga = "pasiektas " .. R.MAX_PUSLAPIU .. " psl. limitas" break end
-            wait(math.max(math.floor(PAUZE * 0.3), 100))
-            dzAtsakyti(d, 1, -1, tostring(ankstesnis + 1))
-            d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+            for _, e in ipairs(irasai) do D.irasai[#D.irasai + 1] = e end
+            D.puslapiu = D.puslapiu + puslapiu
+            D.dienos[#D.dienos + 1] = { data = data, puslapiu = puslapiu, irasu = #irasai, pabaiga = pabaiga }
+            R.vyksta.irasu = #D.irasai
         end
-        dzUzdaryti(d)
-        for i = #atvirkstine, 1, -1 do D.irasai[#D.irasai + 1] = atvirkstine[i] end
-        D.gauta, D.pabaiga, D.sustabdyta = os.date("%Y-%m-%d %H:%M"), pabaiga, R.stabdyti or nil
+        D.gauta, D.sustabdyta = os.date("%Y-%m-%d %H:%M"), R.stabdyti or nil
         R.duomenys, R.vyksta = D, nil
         rasytiJson(FAILAI.rlogas, D)
-        pranesimas(string.format("/rlogas: %d žinučių iš %d psl. (%s - %s)%s.", #D.irasai, D.puslapiu, nuoT, ikiT,
-            pabaiga and (", " .. pabaiga) or ""))
+        pranesimas(string.format("/rlogas: %d žinučių iš %d psl. (%s%s)%s.", #D.irasai, D.puslapiu, datos[1],
+            #datos > 1 and (" - " .. datos[#datos]) or "", R.stabdyti and ", sustabdyta" or ""))
         return nil
     end)
-    if not uzimtas then R.vyksta = nil end   -- neprasidėjo (užimta)
+    if not uzimtas then R.vyksta = nil end
 end
 
 -- Dev režimui
@@ -1608,6 +1627,12 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.3.2", pavadinimas = "/rlogas pataisymas", pakeitimai = {
+        "/rlogas pataisytas: dabar kiekvienai pasirinktai dienai rašoma /rlogas <data> ir perverčiami visi tos dienos puslapiai, tada imama kita diena (anksčiau rašė „Netikėtas serverio langas: Pokalbių išrašas 1“).",
+        "Paskutinis puslapis atpažįstamas pagal mygtuką „Atgal“ vietoj „Toliau“ (taip pat sustoja, jei puslapiai ima kartotis ar langas nebeatsidaro).",
+        "Rodoma, kiek žinučių ir puslapių buvo kiekvieną dieną; vienu kartu – iki 31 dienos.",
+        "Pataisyta: pasirinkus šiandienos datą iki vidurdienio (ir Pliusuose) rašydavo „Pradžios data negali būti ateityje“.",
+    } },
     { versija = "1.3.1", pavadinimas = "Žinučių atstatymas", pakeitimai = {
         "/dzinute, /dzinute2: jei po išsaugojimo eilutė serveryje kitokia (pvz. ištrinta), įvestas tekstas lieka laukelyje – nereikia rašyti iš naujo, tik pataisyti ir išsaugoti dar kartą.",
         "Prie eilučių, kurias pakeitė išsaugojimas, – mygtukas „Buvusi“: grąžina į laukelį tai, kas buvo prieš išsaugojimą.",
@@ -2590,8 +2615,8 @@ TURINYS.rlogas = function()
     if skaityti(R.iki) == "" then irasyti(R.iki, os.date(DATOS_FORMATAS)) end
     T("Pokalbių išrašas (/rlogas)", nil, true)
     imgui.PushTextWrapPos(0)
-    TPilkas("Scriptas pats atidaro /rlogas ir verčia puslapius, kol pasiekia senesnes nei „Nuo“ žinutes arba puslapiai "
-        .. "baigiasi. Žinutės rodomos nuo seniausios. Paspaudus eilutę – ji nukopijuojama.")
+    TPilkas("Kiekvienai pasirinktai dienai scriptas parašo /rlogas <data> ir perverčia visus tos dienos puslapius, "
+        .. "tada ima kitą dieną. Žinutės rodomos nuo seniausios. Paspaudus eilutę – ji nukopijuojama.")
     imgui.PopTextWrapPos()
     imgui.Separator()
 
@@ -2614,7 +2639,8 @@ TURINYS.rlogas = function()
     if R.vyksta and uzimtas then
         if imgui.SmallButton("Stabdyti##rl_stop") then R.stabdyti = true end
         imgui.SameLine()
-        TPilkas(string.format("Verčiami puslapiai... %d psl., %d žinučių", R.vyksta.puslapis, R.vyksta.irasu))
+        TPilkas(string.format("Verčiami puslapiai... %s (%d / %d d.), %d psl., iš viso %d žinučių", tostring(R.vyksta.data or ""),
+            R.vyksta.diena or 0, R.vyksta.dienu or 0, R.vyksta.puslapis, R.vyksta.irasu))
     elseif spalvotasMygtukas("Skaityti##rl_sk", MYGTUKAS_ZALIAS) then
         R.klaida = nil
         rlogas.skaityti(skaityti(R.nuo), skaityti(R.iki))
@@ -2649,7 +2675,14 @@ TURINYS.rlogas = function()
     TPilkas(string.format("Žinučių: %d   Puslapių: %d   Gauta: %s%s", #D.irasai, D.puslapiu or 0, tostring(D.gauta),
         D.pabaiga and ("   (" .. D.pabaiga .. ")") or ""))
     if D.atsitiktiniai then T("Dev režimas: rodomi atsitiktiniai duomenys.", SPALVA_GELTONA) end
-    if D.sustabdyta then T("Sustabdyta – gali trūkti senesnių žinučių.", SPALVA_GELTONA) end
+    if D.sustabdyta then T("Sustabdyta – dalis dienų ar puslapių neperskaityta.", SPALVA_GELTONA) end
+    if D.dienos and #D.dienos > 1 then
+        local t = {}
+        for _, x in ipairs(D.dienos) do t[#t + 1] = string.format("%s: %d (%d psl.)", x.data:sub(6), x.irasu, x.puslapiu) end
+        imgui.PushTextWrapPos(0)
+        TPilkas("Pagal dienas: " .. table.concat(t, "   "))
+        imgui.PopTextWrapPos()
+    end
 
     imgui.PushItemWidth(150)
     imgui.InputText("Nickas##rl_n", R.nickas, ffi.sizeof(R.nickas))

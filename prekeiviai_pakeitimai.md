@@ -1,5 +1,11 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.3.2 – /rlogas pataisymas
+- /rlogas pataisytas: dabar kiekvienai pasirinktai dienai rašoma /rlogas <data> ir perverčiami visi tos dienos puslapiai, tada imama kita diena (anksčiau rašė „Netikėtas serverio langas: Pokalbių išrašas 1“).
+- Paskutinis puslapis atpažįstamas pagal mygtuką „Atgal“ vietoj „Toliau“ (taip pat sustoja, jei puslapiai ima kartotis ar langas nebeatsidaro).
+- Rodoma, kiek žinučių ir puslapių buvo kiekvieną dieną; vienu kartu – iki 31 dienos.
+- Pataisyta: pasirinkus šiandienos datą iki vidurdienio (ir Pliusuose) rašydavo „Pradžios data negali būti ateityje“.
+
 ## 1.3.1 – Žinučių atstatymas
 - /dzinute, /dzinute2: jei po išsaugojimo eilutė serveryje kitokia (pvz. ištrinta), įvestas tekstas lieka laukelyje – nereikia rašyti iš naujo, tik pataisyti ir išsaugoti dar kartą.
 - Prie eilučių, kurias pakeitė išsaugojimas, – mygtukas „Buvusi“: grąžina į laukelį tai, kas buvo prieš išsaugojimą.
