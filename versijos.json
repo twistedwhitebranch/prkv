@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.3.0",
+   "failas": "versijos/prekeiviai130.lua",
+   "pastaba": "/rlogas"
+  },
+  {
    "versija": "1.2.0",
    "failas": "versijos/prekeiviai120.lua",
    "pastaba": "Direktoriaus žinutės"

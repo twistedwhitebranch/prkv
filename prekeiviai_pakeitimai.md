@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.3.0 – /rlogas
+- Nauja skiltis „/rlogas“ (grupė „Direktorius“): pasirenki datą ar laikotarpį (Šiandien / Vakar / 3 d. / 7 d.), scriptas pats atidaro /rlogas ir verčia puslapius, kol pasiekia senesnes nei pasirinkta data žinutes arba puslapiai baigiasi. Serverio langų nerodo, galima sustabdyti.
+- Visos žinutės rodomos vienoje vietoje nuo seniausios (arba „Naujausi viršuje“): laikas, nickas, tekstas. Paieška tekste, filtras pagal nicką, „Kas kiek rašė“ (paspaudus nicką – rodomos tik jo žinutės), „Kopijuoti viską“, paspaudus eilutę – ji nukopijuojama.
+- Paskutinis nuskaitymas išsaugomas ir lieka perkrovus žaidimą.
+
 ## 1.2.0 – Direktoriaus žinutės
 - Naujos skiltys „/dzinute“ ir „/dzinute2“ (grupė „Direktorius“): scriptas pats atidaro žinutę, paspaudžia Keisti ir nuskaito visas eilutes su spalvų kodais ({RRGGBB}).
 - Eilutes galima taisyti vietoje (pvz. pakeisti vieną žodį) – paspaudus „Išsaugoti“ scriptas kiekvienai pakeistai eilutei paspaudžia Redaguoti ir įveda visą eilutę, tada nuskaito iš naujo ir patikrina, ar serveryje tikrai taip. Pakeistos eilutės pažymėtos geltonai, kiekvieną galima atstatyti.
