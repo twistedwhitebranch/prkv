@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.3.3",
+   "failas": "versijos/prekeiviai133.lua",
+   "pastaba": "Žinučių išsaugojimo pataisymas"
+  },
+  {
    "versija": "1.3.2",
    "failas": "versijos/prekeiviai132.lua",
    "pastaba": "/rlogas pataisymas"

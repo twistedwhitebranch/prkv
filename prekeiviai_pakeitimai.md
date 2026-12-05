@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.3.3 – Žinučių išsaugojimo pataisymas
+- /dzinute, /dzinute2: pataisyta „Paspaudus Redaguoti (2 eilutė) atsidarė netikėtas langas: Direktoriaus žinutės (2)“ – kai serveris po išsaugotos eilutės sąrašą atsiųsdavo pavėluotai ar du kartus, scriptas paspausdavo ne tame lange. Dabar visada imamas naujausias serverio langas, o jei vietoj įvedimo lango vėl ateina sąrašas – bandoma dar kartą.
+- Jei išsaugojimas nutrūko, vėl paspaudus „Išsaugoti“ bus išsaugotos likusios eilutės (jau išsaugotos tiesiog įrašomos dar kartą).
+
 ## 1.3.2 – /rlogas pataisymas
 - /rlogas pataisytas: dabar kiekvienai pasirinktai dienai rašoma /rlogas <data> ir perverčiami visi tos dienos puslapiai, tada imama kita diena (anksčiau rašė „Netikėtas serverio langas: Pokalbių išrašas 1“).
 - Paskutinis puslapis atpažįstamas pagal mygtuką „Atgal“ vietoj „Toliau“ (taip pat sustoja, jei puslapiai ima kartotis ar langas nebeatsidaro).

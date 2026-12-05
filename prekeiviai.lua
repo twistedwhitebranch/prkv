@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.3.2")
+script_version("1.3.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -845,10 +845,17 @@ function dzinutes.rangai(tekstas)
 end
 
 -- laukia kito serverio lango (hook'as juos deda į eilę); nil - neatėjo
+-- Jei serveris atsiuntė kelis langus iš eilės (pvz. sąrašas atėjo pavėlavęs ir dar kartą po komandos),
+-- galioja tik paskutinis - žaidime irgi matytųsi tik jis. Todėl gavus langą trumpai palaukiam ir imam naujausią.
 local function dzLaukti(sek)
     local L, t0 = dzinutes.laukiama, localClock()
     while localClock() - t0 < sek do
-        if L.eile[1] then return table.remove(L.eile, 1) end
+        if L.eile[1] then
+            wait(250)
+            local d
+            while L.eile[1] do d = table.remove(L.eile, 1) end
+            return d
+        end
         if prieiga.klaida then return nil end
         wait(50)
     end
@@ -1055,9 +1062,16 @@ function dzinutes.issaugoti(Z, naujasRangas)
                 d, kl = dzAtidaryti(Z)
                 if not d then return kl end
             end
-            local s = dzinutes.isskaidyti(d.tekstas)
-            dzAtsakyti(d, 1, p.e.idx, s.visos[p.e.idx] or "")
-            local e = dzLaukti(3)
+            local e
+            -- jei vietoj įvedimo lango vėl atėjo sąrašas (pavėlavęs ankstesnis), bandom dar kartą su juo
+            for _ = 1, 3 do
+                local s = dzinutes.isskaidyti(d.tekstas)
+                dzAtsakyti(d, 1, p.e.idx, s.visos[p.e.idx] or "")
+                e = dzLaukti(3)
+                if not dzSarasas(e) then break end
+                derinimas.rasyti(string.format("dzinutes: po Redaguoti (%d) vėl sąrašas - kartojam", p.e.nr))
+                d = e
+            end
             if not e then return string.format("Paspaudus Redaguoti (%d eilutė) serveris neatidarė įvedimo lango.", p.e.nr) end
             if e.stilius ~= 1 and e.stilius ~= 3 then
                 local antraste = e.antraste
@@ -1069,7 +1083,7 @@ function dzinutes.issaugoti(Z, naujasRangas)
             siusta[p.e.nr] = p.naujas
             eiga.dabar = eiga.dabar + 1
             -- po įvedimo serveris gali vėl parodyti sąrašą arba langą "Atnaujinta" [Keisti]
-            d = dzLaukti(1.5)
+            d = dzLaukti(3)
             if d and not dzSarasas(d) then
                 if d.stilius == 0 and nuimtiSpalvas(d.m1):find("Keisti", 1, true) and i < #pak then
                     dzAtsakyti(d, 1)
@@ -1627,6 +1641,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.3.3", pavadinimas = "Žinučių išsaugojimo pataisymas", pakeitimai = {
+        "/dzinute, /dzinute2: pataisyta „Paspaudus Redaguoti (2 eilutė) atsidarė netikėtas langas: Direktoriaus žinutės (2)“ – kai serveris po išsaugotos eilutės sąrašą atsiųsdavo pavėluotai ar du kartus, scriptas paspausdavo ne tame lange. Dabar visada imamas naujausias serverio langas, o jei vietoj įvedimo lango vėl ateina sąrašas – bandoma dar kartą.",
+        "Jei išsaugojimas nutrūko, vėl paspaudus „Išsaugoti“ bus išsaugotos likusios eilutės (jau išsaugotos tiesiog įrašomos dar kartą).",
+    } },
     { versija = "1.3.2", pavadinimas = "/rlogas pataisymas", pakeitimai = {
         "/rlogas pataisytas: dabar kiekvienai pasirinktai dienai rašoma /rlogas <data> ir perverčiami visi tos dienos puslapiai, tada imama kita diena (anksčiau rašė „Netikėtas serverio langas: Pokalbių išrašas 1“).",
         "Paskutinis puslapis atpažįstamas pagal mygtuką „Atgal“ vietoj „Toliau“ (taip pat sustoja, jei puslapiai ima kartotis ar langas nebeatsidaro).",
