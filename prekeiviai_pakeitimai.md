@@ -1,5 +1,12 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.2.0 – Direktoriaus žinutės
+- Naujos skiltys „/dzinute“ ir „/dzinute2“ (grupė „Direktorius“): scriptas pats atidaro žinutę, paspaudžia Keisti ir nuskaito visas eilutes su spalvų kodais ({RRGGBB}).
+- Eilutes galima taisyti vietoje (pvz. pakeisti vieną žodį) – paspaudus „Išsaugoti“ scriptas kiekvienai pakeistai eilutei paspaudžia Redaguoti ir įveda visą eilutę, tada nuskaito iš naujo ir patikrina, ar serveryje tikrai taip. Pakeistos eilutės pažymėtos geltonai, kiekvieną galima atstatyti.
+- Kopijavimas su spalvomis: kiekvienos eilutės „Kop.“, „Kopijuoti viską“, „Įklijuoti viską“, „Perkelti iš /dzinute“ (į /dzinute2), naudojamų spalvų kodai vienu paspaudimu. Peržiūra su spalvomis – kaip žaidimo lange, užvedus pelę ant eilutės – ir tos eilutės.
+- /dzinute2 viršuje – rango, nuo kurio leidžiama žiūrėti žinutę, pasirinkimas (išsaugomas kartu su eilutėmis).
+- Dev režime – pavyzdinė žinutė, serveriui nieko nesiunčiama.
+
 ## 1.1.1 – Atnaujinimų pataisymas
 - Pataisyta: atnaujinimai rašydavo „Nepavyko pasiekti GitHub“, kol nebuvo sukurtas config\prekeiviai aplankas (jis atsirasdavo tik pakeitus kurį nors nustatymą). Dabar aplankas sukuriamas paleidus scriptą.
 

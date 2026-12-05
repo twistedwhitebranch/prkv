@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.1.1")
+script_version("1.2.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -785,6 +785,287 @@ function pliusai.atsitiktiniai(datos)
     return R
 end
 
+---------------------------------------------------------------- DIREKTORIAUS ŽINUTĖS (/dzinute, /dzinute2)
+-- Serverio eiga: /dzinute -> langas "Atnaujinta ..." [Keisti] -> sąrašas "Direktoriaus žinutės"
+-- ("1. tekstas", ..., "13. nėra") -> pasirinkus eilutę [Redaguoti] -> įvedimo langas (visa eilutė iš naujo).
+-- /dzinute2 tas pats, tik sąrašo viršuje "Žinutė nuo <rangas> rango" -> rangų sąrašas, nuo kurio leidžiama žiūrėti.
+-- Scriptas tuos langus pereina pats (jų nerodo): nuskaito eilutes su spalvų kodais, o išsaugant
+-- kiekvienai pakeistai eilutei paspaudžia Redaguoti ir įveda naują tekstą.
+local dzinutes = {
+    laukiama = nil,     -- kol scriptas vaikšto po langus: { eile = { dialogai } }
+    { id = "dzinute",  komanda = "/dzinute",  pavadinimas = "/dzinute", rodytiPerziura = new.bool(true) },
+    { id = "dzinute2", komanda = "/dzinute2", pavadinimas = "/dzinute2", suRangu = true, rodytiPerziura = new.bool(true) },
+    TUSCIA = "nėra", BUFERIS = 512,
+}
+-- kiekvienai: eilutes = { {nr, idx (sąrašo eilutė), tekstas (UTF-8 su {RRGGBB}), buf} }, rangai, rangas,
+-- rangoIdx, gauta, klaida, perziura (lango "Atnaujinta" tekstas), info (įvedimo lango tekstas), skiriasi
+
+-- cp1257 -> UTF-8
+local function dzU8(t)
+    local pavyko, r = pcall(u8, tostring(t or ""))
+    return pavyko and r or tostring(t or "")
+end
+
+-- sąrašo lango tekstas -> { eilutes = {nr, idx, tekstas, zalias}, rangoIdx, rangas }
+function dzinutes.isskaidyti(tekstas)
+    local r = { eilutes = {}, visos = {} }
+    local idx = -1
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        eil = eil:gsub("\r$", "")
+        idx = idx + 1
+        local u = dzU8(eil)
+        r.visos[idx] = eil
+        local svarus = apkarpyti(nuimtiSpalvas(u))
+        local nr, likutis = u:match("^(%d+)%. (.*)$")
+        if not nr then nr, likutis = u:match("^{%x%x%x%x%x%x}(%d+)%. (.*)$") end
+        local rangas = svarus:match("^Žinutė nuo (.-) rango")
+        if rangas then
+            r.rangoIdx, r.rangas = idx, rangas
+        elseif nr then
+            if apkarpyti(nuimtiSpalvas(likutis)) == dzinutes.TUSCIA then likutis = "" end
+            r.eilutes[#r.eilutes + 1] = { nr = tonumber(nr), idx = idx, tekstas = likutis }
+        end
+    end
+    return r
+end
+
+-- rangų lango tekstas -> { {idx, pavadinimas (be spalvų), tekstas} }
+function dzinutes.rangai(tekstas)
+    local r, idx = {}, -1
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        idx = idx + 1
+        r[#r + 1] = { idx = idx, pavadinimas = apkarpyti(nuimtiSpalvas(dzU8(eil:gsub("\r$", "")))), tekstas = eil }
+    end
+    return r
+end
+
+-- laukia kito serverio lango (hook'as juos deda į eilę); nil - neatėjo
+local function dzLaukti(sek)
+    local L, t0 = dzinutes.laukiama, localClock()
+    while localClock() - t0 < sek do
+        if L.eile[1] then return table.remove(L.eile, 1) end
+        if prieiga.klaida then return nil end
+        wait(50)
+    end
+    return nil
+end
+
+local function dzAtsakyti(d, mygtukas, eilute, tekstas)
+    wait(200)
+    sampSendDialogResponse(d.id, mygtukas, eilute or -1, tekstas or "")
+end
+
+-- uždaro visus likusius langus (Atšaukti), kol nebeateina naujų
+local function dzUzdaryti(d)
+    for _ = 1, 5 do
+        if not d then return end
+        dzAtsakyti(d, 0)
+        d = dzLaukti(1.0)
+    end
+end
+
+local function dzSarasas(d)  -- ar tai žinučių sąrašas (ne rangų)
+    return d and d.stilius == 2 and not d.antraste:find("nuo rango", 1, true)
+end
+
+-- atidaro žinučių sąrašą: komanda -> [Keisti] -> sąrašas; grąžina sąrašo langą arba nil, klaida
+local function dzAtidaryti(Z)
+    prieiga.klaida = nil
+    prieiga.pauze()
+    siusti(Z.komanda)
+    local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+    for _ = 1, 3 do
+        if prieiga.klaida then return nil, "Neturi prieigos prie " .. Z.komanda .. "." end
+        if not d then return nil, "Serveris neatsakė į " .. Z.komanda .. "." end
+        if dzSarasas(d) then return d end
+        if d.stilius == 0 and nuimtiSpalvas(d.m1):find("Keisti", 1, true) then
+            Z.perziura = d.tekstas
+            dzAtsakyti(d, 1)
+            d = dzLaukti(3)
+        else
+            local antraste = d.antraste
+            dzUzdaryti(d)
+            return nil, "Netikėtas serverio langas: " .. antraste
+        end
+    end
+    dzUzdaryti(d)
+    return nil, "Nepavyko atidaryti žinučių sąrašo."
+end
+
+local function dzPritaikyti(Z, s)
+    Z.eilutes, Z.rangoIdx, Z.rangas = {}, s.rangoIdx, s.rangas
+    for _, e in ipairs(s.eilutes) do
+        local buf = new.char[dzinutes.BUFERIS]()
+        ffi.copy(buf, e.tekstas:sub(1, dzinutes.BUFERIS - 1))
+        Z.eilutes[#Z.eilutes + 1] = { nr = e.nr, idx = e.idx, tekstas = e.tekstas, buf = buf }
+    end
+    Z.gauta = os.date("%Y-%m-%d %H:%M:%S")
+end
+
+-- vienas veiksmas su langais lua_thread'e: uzimtas, eiga, laukiama
+local function dzVeiksmas(Z, pavadinimas, f)
+    if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
+    uzimtas, Z.klaida = true, nil
+    pradetiEiga(pavadinimas, 1, true)
+    dzinutes.laukiama = { eile = {} }
+    lua_thread.create(function()
+        local pavyko, kl = pcall(f)
+        if not pavyko then kl = "Klaida: " .. tostring(kl) end
+        dzinutes.laukiama = nil
+        Z.klaida = kl
+        if kl then klaida(Z.pavadinimas .. ": " .. kl) end
+        uzimtas = false
+        baigtiEiga(kl and "nutraukta" or nil)
+    end)
+end
+
+-- nuskaito sąrašą (ir /dzinute2 rangus); grąžina klaidą arba nil. Naudojama ir po išsaugojimo.
+local function dzNuskaityti(Z)
+    local d, kl = dzAtidaryti(Z)
+    if not d then return kl end
+    local s = dzinutes.isskaidyti(d.tekstas)
+    if #s.eilutes == 0 then dzUzdaryti(d) return "Sąraše nerasta žinutės eilučių." end
+    dzPritaikyti(Z, s)
+    if Z.suRangu and s.rangoIdx then
+        dzAtsakyti(d, 1, s.rangoIdx, s.visos[s.rangoIdx])
+        local r = dzLaukti(3)
+        if r and r.stilius == 2 then
+            Z.rangai = dzinutes.rangai(r.tekstas)
+            dzUzdaryti(r)
+        else
+            dzUzdaryti(r)
+        end
+        return nil
+    end
+    dzUzdaryti(d)
+    return nil
+end
+
+function dzinutes.nuskaityti(Z)
+    if nust.dev then
+        Z.dev = true
+        local pav = {
+            "[ {00FF00}>{FFFFFF} ] Svarbiausia darbo informacija{00FF00}:",
+            "{00FF00}•{FFFFFF} Savaitinis minimumas - surinkti 4 procentus   [nuo 2026-03-20]",
+            "{00FF00}•{FFFFFF} Darbo metu į visus iškvietimus turi būti sureaguota per 20 sek.",
+            "", "[ {00FF00}>{FFFFFF} ] Kita informacija{00FF00}:",
+            "{FF0000}Šios savaitės (12-07/12-13) savaitės paketas - Yoyo. Nalogams negalioja.",
+        }
+        local s = { eilutes = {} }
+        for i = 1, 20 do s.eilutes[i] = { nr = i, idx = Z.suRangu and i or i - 1, tekstas = pav[i] or "" } end
+        if Z.suRangu then
+            s.rangoIdx, s.rangas = 0, "Pasiuntinys"
+            Z.rangai = {}
+            for i, p in ipairs({ "Pasiuntinys", "Gatvės Prekeivis", "Tiekėjas", "Psichas", "Profesorius", "El Patrón", "None" }) do
+                Z.rangai[i] = { idx = i - 1, pavadinimas = p, tekstas = p }
+            end
+        end
+        dzPritaikyti(Z, s)
+        Z.perziura, Z.klaida = nil, nil
+        return
+    end
+    Z.dev = nil
+    dzVeiksmas(Z, Z.pavadinimas .. ": nuskaitoma", function()
+        local kl = dzNuskaityti(Z)
+        if not kl then pranesimas(string.format("%s nuskaityta: %d eilučių.", Z.pavadinimas, #Z.eilutes)) end
+        return kl
+    end)
+end
+
+-- pakeistos eilutės: { {e, naujas} }
+function dzinutes.pakeitimai(Z)
+    local r = {}
+    for _, e in ipairs(Z.eilutes or {}) do
+        local naujas = ffi.string(e.buf)
+        if naujas ~= e.tekstas then r[#r + 1] = { e = e, naujas = naujas } end
+    end
+    return r
+end
+
+-- išsaugo pakeistas eilutes ir (jei pasirinktas) naują rangą, tada nuskaito iš naujo ir patikrina
+function dzinutes.issaugoti(Z, naujasRangas)
+    local pak = dzinutes.pakeitimai(Z)
+    if Z.dev then
+        for _, p in ipairs(pak) do p.e.tekstas = p.naujas end
+        if naujasRangas then Z.rangas = naujasRangas.pavadinimas end
+        pranesimas(string.format("%s (Dev): pakeista %d eilučių.", Z.pavadinimas, #pak))
+        return
+    end
+    dzVeiksmas(Z, string.format("%s: išsaugoma %d eil.", Z.pavadinimas, #pak), function()
+        eiga.viso = #pak + (naujasRangas and 1 or 0) + 1
+        local d, kl = dzAtidaryti(Z)
+        if not d then return kl end
+        local siusta = {}
+
+        if naujasRangas then
+            local s = dzinutes.isskaidyti(d.tekstas)
+            if not s.rangoIdx then dzUzdaryti(d) return "Sąraše nėra rango pasirinkimo eilutės." end
+            dzAtsakyti(d, 1, s.rangoIdx, s.visos[s.rangoIdx])
+            local r = dzLaukti(3)
+            if not (r and r.stilius == 2) then dzUzdaryti(r) return "Neatsidarė rangų sąrašas." end
+            local rangai = dzinutes.rangai(r.tekstas)
+            local pasirinktas = rangai[naujasRangas.idx + 1]
+            dzAtsakyti(r, 1, naujasRangas.idx, pasirinktas and pasirinktas.tekstas or "")
+            eiga.dabar = eiga.dabar + 1
+            d = dzLaukti(2)
+            if d and not dzSarasas(d) then dzUzdaryti(d) d = nil end
+        end
+
+        for i, p in ipairs(pak) do
+            eiga.tekstas = string.format("%s: %d eilutė (%d / %d)", Z.pavadinimas, p.e.nr, i, #pak)
+            if not dzSarasas(d) then
+                d, kl = dzAtidaryti(Z)
+                if not d then return kl end
+            end
+            local s = dzinutes.isskaidyti(d.tekstas)
+            dzAtsakyti(d, 1, p.e.idx, s.visos[p.e.idx] or "")
+            local e = dzLaukti(3)
+            if not e then return string.format("Paspaudus Redaguoti (%d eilutė) serveris neatidarė įvedimo lango.", p.e.nr) end
+            if e.stilius ~= 1 and e.stilius ~= 3 then
+                local antraste = e.antraste
+                dzUzdaryti(e)
+                return string.format("Paspaudus Redaguoti (%d eilutė) atsidarė netikėtas langas: %s", p.e.nr, antraste)
+            end
+            Z.info = apkarpyti(nuimtiSpalvas(dzU8(e.tekstas)))
+            dzAtsakyti(e, 1, -1, saugusLtu(p.naujas))
+            siusta[p.e.nr] = p.naujas
+            eiga.dabar = eiga.dabar + 1
+            -- po įvedimo serveris gali vėl parodyti sąrašą arba langą "Atnaujinta" [Keisti]
+            d = dzLaukti(1.5)
+            if d and not dzSarasas(d) then
+                if d.stilius == 0 and nuimtiSpalvas(d.m1):find("Keisti", 1, true) and i < #pak then
+                    dzAtsakyti(d, 1)
+                    d = dzLaukti(3)
+                else
+                    dzUzdaryti(d)
+                    d = nil
+                end
+            end
+        end
+        dzUzdaryti(d)
+
+        -- nuskaitom iš naujo ir patikrinam, ar serveryje tikrai tai, ką įvedėm
+        eiga.tekstas = Z.pavadinimas .. ": tikrinama"
+        kl = dzNuskaityti(Z)
+        if kl then return "Išsaugota, bet nepavyko patikrinti: " .. kl end
+        Z.skiriasi = {}
+        local blogu = 0
+        for _, e in ipairs(Z.eilutes) do
+            local s = siusta[e.nr]
+            if s and apkarpyti(s) ~= apkarpyti(e.tekstas) then
+                Z.skiriasi[e.nr] = s
+                blogu = blogu + 1
+            end
+        end
+        if blogu > 0 then
+            return string.format("%d eil. serveryje skiriasi nuo įvesto teksto (pažymėtos geltonai).", blogu)
+        end
+        pranesimas(string.format("%s: išsaugota %d eil.%s", Z.pavadinimas, #pak,
+            naujasRangas and (" Rangas: " .. tostring(Z.rangas) .. ".") or ""))
+        return nil
+    end)
+end
+
 ---------------------------------------------------------------- SERVERIO ATSAKYMAI
 function sampev.onServerMessage(spalva, tekstas)
     if derinimas.aktyvus() then
@@ -817,6 +1098,13 @@ function sampev.onShowDialog(id, stilius, antraste, mygtukas1, mygtukas2, teksta
         for eilute in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
             derinimas.rasyti("    | " .. eilute, true)
         end
+    end
+    -- /dzinute, /dzinute2: scriptas pats vaikšto po langus, jų nerodom
+    if dzinutes.laukiama then
+        local L = dzinutes.laukiama
+        L.eile[#L.eile + 1] = { id = id, stilius = stilius, antraste = dzU8(antraste), m1 = tostring(mygtukas1 or ""),
+            m2 = tostring(mygtukas2 or ""), tekstas = tostring(tekstas or "") }
+        return false
     end
     -- /visidarbuotojai <data> langas pliusų rinkimo metu: pasiimam tekstą ir neberodom
     if rinkimas.darbuotojai and (tostring(antraste):find("Darbuotojai", 1, true)
@@ -1004,6 +1292,9 @@ KONST.SKIRTUKAI = {
     { grupe = "Prekeiviai" },
     { id = "pardavimai",  pavadinimas = "Pardavimai" },
     { id = "pliusai",     pavadinimas = "Pliusai" },
+    { grupe = "Direktorius" },
+    { id = "dzinute",     pavadinimas = "/dzinute" },
+    { id = "dzinute2",    pavadinimas = "/dzinute2" },
     { grupe = "Kita" },
     { id = "nustatymai",  pavadinimas = "Nustatymai" },
     { id = "pakeitimai",  pavadinimas = "Pakeitimai" },
@@ -1151,6 +1442,13 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.2.0", pavadinimas = "Direktoriaus žinutės", pakeitimai = {
+        "Naujos skiltys „/dzinute“ ir „/dzinute2“ (grupė „Direktorius“): scriptas pats atidaro žinutę, paspaudžia Keisti ir nuskaito visas eilutes su spalvų kodais ({RRGGBB}).",
+        "Eilutes galima taisyti vietoje (pvz. pakeisti vieną žodį) – paspaudus „Išsaugoti“ scriptas kiekvienai pakeistai eilutei paspaudžia Redaguoti ir įveda visą eilutę, tada nuskaito iš naujo ir patikrina, ar serveryje tikrai taip. Pakeistos eilutės pažymėtos geltonai, kiekvieną galima atstatyti.",
+        "Kopijavimas su spalvomis: kiekvienos eilutės „Kop.“, „Kopijuoti viską“, „Įklijuoti viską“, „Perkelti iš /dzinute“ (į /dzinute2), naudojamų spalvų kodai vienu paspaudimu. Peržiūra su spalvomis – kaip žaidimo lange, užvedus pelę ant eilutės – ir tos eilutės.",
+        "/dzinute2 viršuje – rango, nuo kurio leidžiama žiūrėti žinutę, pasirinkimas (išsaugomas kartu su eilutėmis).",
+        "Dev režime – pavyzdinė žinutė, serveriui nieko nesiunčiama.",
+    } },
     { versija = "1.1.1", pavadinimas = "Atnaujinimų pataisymas", pakeitimai = {
         "Pataisyta: atnaujinimai rašydavo „Nepavyko pasiekti GitHub“, kol nebuvo sukurtas config\\prekeiviai aplankas (jis atsirasdavo tik pakeitus kurį nors nustatymą). Dabar aplankas sukuriamas paleidus scriptą.",
     } },
@@ -1181,6 +1479,9 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "kainoraščio. Vielos už 20.000€ (bendradarbiui) ir paketai nežymimi." },
     { "Pliusai",        "Kiekvienai laikotarpio dienai /visidarbuotojai <data>: pliusai už iškvietimus (kas 2), pardavimus "
                         .. "(kas 3) ir minutes su darbine uniforma (kas 100, tik tą dieną surinkus 2 iškv. arba 3 pard.)." },
+    { "/dzinute",       "Direktoriaus žinutė: nuskaitoma su spalvų kodais, galima pataisyti bet kurią eilutę (net vieną žodį), "
+                        .. "kopijuoti ir įklijuoti viską – scriptas pats paspaudžia Redaguoti ir įveda pakeistas eilutes." },
+    { "/dzinute2",      "Tas pats antrai žinutei, plius rango, nuo kurio leidžiama žiūrėti, pasirinkimas." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -1810,6 +2111,245 @@ TURINYS.pliusai = function()
     T(tostring(viso.is), SPALVA_ZALIA) imgui.NextColumn()
     stulpeliuPabaiga()
 end
+
+-- tekstas su SA-MP spalvų kodais {RRGGBB} (UTF-8) -> spalvota eilutė
+local function dzSpalvotai(tekstas, numatyta)
+    local spalva = numatyta or imgui.ImVec4(1, 1, 1, 1)
+    local pos, pirmas = 1, true
+    tekstas = tostring(tekstas or "")
+    while pos <= #tekstas do
+        local a, b, hex = tekstas:find("{(%x%x%x%x%x%x)}", pos)
+        local dalis = tekstas:sub(pos, a and (a - 1) or #tekstas)
+        if dalis ~= "" then
+            if not pirmas then imgui.SameLine(0, 0) end
+            imgui.TextColored(spalva, (dalis:gsub("%%", "%%%%")))
+            pirmas = false
+        end
+        if not a then break end
+        spalva = imgui.ImVec4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
+            tonumber(hex:sub(5, 6), 16) / 255, 1)
+        pos = b + 1
+    end
+    if pirmas then imgui.TextUnformatted(" ") end
+end
+
+local function dzIrasyti(buf, t)
+    ffi.copy(buf, tostring(t or ""):sub(1, dzinutes.BUFERIS - 1))
+end
+
+local function dzIskarpine()
+    local t = imgui.GetClipboardText and imgui.GetClipboardText()
+    if t ~= nil and type(t) ~= "string" then t = ffi.string(t) end
+    if (not t or t == "") and getClipboardText then
+        local c = getClipboardText()
+        t = c and dzU8(c) or ""
+    end
+    return t or ""
+end
+
+local function dzSkiltis(Z)
+    local kitas = dzinutes[1]
+    T(Z.pavadinimas, nil, true)
+    imgui.PushTextWrapPos(0)
+    TPilkas("Scriptas pats atidaro " .. Z.komanda .. ", paspaudžia Keisti ir nuskaito visas eilutes su spalvų kodais. "
+        .. "Pataisyk tik tai, ką nori (pvz. vieną žodį), ir spausk „Išsaugoti“ – scriptas kiekvienai pakeistai eilutei "
+        .. "paspaus Redaguoti ir įves visą eilutę už tave, tada nuskaitys iš naujo ir patikrins. "
+        .. "Spalvos rašomos kodais {RRGGBB}, pvz. {00FF00}žalia{FFFFFF}. Užvedus pelę ant eilutės – peržiūra su spalvomis.")
+    imgui.PopTextWrapPos()
+    imgui.Separator()
+
+    if spalvotasMygtukas((Z.eilutes and "Nuskaityti iš naujo" or "Nuskaityti") .. "##dz_sk" .. Z.id, MYGTUKAS_ZALIAS) then
+        Z.skiriasi = nil
+        dzinutes.nuskaityti(Z)
+    end
+    if not Z.eilutes then
+        if Z.klaida then T(Z.klaida, SPALVA_RAUDONA) end
+        if nust.dev then TPilkas("Dev režimas: nuskaičius bus parodytas pavyzdys (serveriui nieko nesiunčiama).") end
+        if not Z.klaida and not uzimtas then TPilkas("Spausk „Nuskaityti“.") end
+        return
+    end
+
+    local pak = dzinutes.pakeitimai(Z)
+    local rangasKeiciamas = Z.suRangu and Z.naujasRangas and Z.naujasRangas.pavadinimas ~= Z.rangas
+    local viso = #pak + (rangasKeiciamas and 1 or 0)
+    imgui.SameLine()
+    if viso > 0 then
+        if spalvotasMygtukas(string.format("Išsaugoti (%d)##dz_is%s", viso, Z.id), MYGTUKAS_ZALIAS) then
+            local nr = {}
+            for _, p in ipairs(pak) do nr[#nr + 1] = tostring(p.e.nr) end
+            local naujas = rangasKeiciamas and Z.naujasRangas or nil
+            paklausti(string.format("Išsaugoti %s?%s%s", Z.komanda,
+                #nr > 0 and ("\nPakeistos eilutės: " .. table.concat(nr, ", ")) or "",
+                naujas and ("\nRangas: " .. tostring(Z.rangas) .. " -> " .. naujas.pavadinimas) or ""),
+                function() dzinutes.issaugoti(Z, naujas) Z.naujasRangas = nil end)
+        end
+        imgui.SameLine()
+        if imgui.Button("Atšaukti pakeitimus##dz_at" .. Z.id) then
+            for _, e in ipairs(Z.eilutes) do dzIrasyti(e.buf, e.tekstas) end
+            Z.naujasRangas = nil
+        end
+    else
+        TPilkas("Pakeitimų nėra")
+    end
+    imgui.SameLine()
+    if imgui.Button("Kopijuoti viską##dz_kv" .. Z.id) then
+        local t = {}
+        for i, e in ipairs(Z.eilutes) do t[i] = ffi.string(e.buf) end
+        kopijavimas.kopijuoti(table.concat(t, "\n"), "dz_kv" .. Z.id)
+    end
+    if imgui.IsItemHovered() then
+        imgui.SetTooltip(kopijavimas.raktas == "dz_kv" .. Z.id and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+            or "Visos eilutės su spalvų kodais, po vieną eilutėje (tuščios - tuščios)")
+    end
+    imgui.SameLine()
+    if imgui.Button("Įklijuoti viską##dz_ik" .. Z.id) then
+        local t, i = dzIskarpine(), 0
+        if t ~= "" then
+            for eil in (t:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do
+                i = i + 1
+                if Z.eilutes[i] then dzIrasyti(Z.eilutes[i].buf, eil) end
+            end
+            for j = i + 1, #Z.eilutes do dzIrasyti(Z.eilutes[j].buf, "") end
+        end
+    end
+    if imgui.IsItemHovered() then
+        imgui.SetTooltip("Pakeičia visas eilutes iškarpinės tekstu (po vieną eilutėje).\nServeryje niekas nepasikeis, kol nepaspausi „Išsaugoti“.")
+    end
+    if Z ~= kitas and kitas.eilutes then
+        imgui.SameLine()
+        if imgui.Button("Perkelti iš " .. kitas.komanda .. "##dz_pk" .. Z.id) then
+            for i, e in ipairs(Z.eilutes) do dzIrasyti(e.buf, kitas.eilutes[i] and ffi.string(kitas.eilutes[i].buf) or "") end
+        end
+        if imgui.IsItemHovered() then imgui.SetTooltip("Įrašo " .. kitas.komanda .. " eilutes į šias (dar neišsaugo)") end
+    end
+    imgui.SameLine()
+    imgui.Checkbox("Peržiūra##dz_pz" .. Z.id, Z.rodytiPerziura)
+
+    TPilkas(string.format("Nuskaityta: %s%s", tostring(Z.gauta), Z.dev and "   (Dev - pavyzdys, serveriui nesiunčiama)" or ""))
+    if Z.klaida then
+        imgui.PushTextWrapPos(0)
+        T(Z.klaida, SPALVA_RAUDONA)
+        imgui.PopTextWrapPos()
+    end
+    if Z.info and Z.info ~= "" then
+        imgui.PushTextWrapPos(0)
+        TPilkas("Serverio redagavimo langas: " .. Z.info)
+        imgui.PopTextWrapPos()
+    end
+
+    -- /dzinute2: nuo kurio rango leidžiama žiūrėti
+    if Z.suRangu then
+        imgui.AlignTextToFramePadding()
+        T("Žiūrėti leidžiama nuo rango:")
+        imgui.SameLine()
+        imgui.PushItemWidth(220)
+        local rodomas = Z.naujasRangas and Z.naujasRangas.pavadinimas or tostring(Z.rangas or "?")
+        if imgui.BeginCombo("##dz_rangas" .. Z.id, rodomas) then
+            for _, r in ipairs(Z.rangai or {}) do
+                local pav = r.pavadinimas ~= "" and r.pavadinimas or "(tuščias)"
+                if imgui.Selectable(string.format("%d. %s##dz_r%d", r.idx + 1, pav, r.idx), pav == rodomas) then
+                    Z.naujasRangas = (r.pavadinimas ~= Z.rangas) and r or nil
+                end
+            end
+            imgui.EndCombo()
+        end
+        imgui.PopItemWidth()
+        if rangasKeiciamas then
+            imgui.SameLine()
+            T("(dabar: " .. tostring(Z.rangas) .. ", bus pakeista išsaugojus)", SPALVA_GELTONA)
+        elseif not Z.rangai then
+            imgui.SameLine()
+            TPilkas("rangų sąrašas nenuskaitytas")
+        end
+    end
+
+    -- spalvos: paspaudus nukopijuojamas kodas
+    local spalvos, matyta = {}, {}
+    for _, hex in ipairs({ "FFFFFF", "00FF00", "FF0000", "FFFF00" }) do spalvos[#spalvos + 1], matyta[hex] = hex, true end
+    for _, e in ipairs(Z.eilutes) do
+        for hex in ffi.string(e.buf):gmatch("{(%x%x%x%x%x%x)}") do
+            hex = hex:upper()
+            if not matyta[hex] then spalvos[#spalvos + 1], matyta[hex] = hex, true end
+        end
+    end
+    TPilkas("Spalvos:")
+    for _, hex in ipairs(spalvos) do
+        imgui.SameLine()
+        local c = imgui.ImVec4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 1)
+        if spalvotasMygtukas("##dz_c" .. Z.id .. hex, c, imgui.ImVec2(18, 18)) then
+            kopijavimas.kopijuoti("{" .. hex .. "}", "dz_c" .. hex)
+        end
+        if imgui.IsItemHovered() then
+            imgui.SetTooltip(kopijavimas.raktas == "dz_c" .. hex and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+                or ("{" .. hex .. "} - spausk, kad nukopijuotum"))
+        end
+    end
+    imgui.Separator()
+
+    -- eilutės
+    local perziura = Z.rodytiPerziura and Z.rodytiPerziura[0]
+    local liko = imgui.GetContentRegionAvail().y
+    local perziurosAukstis = perziura and math.floor(liko * 0.4) or 0
+    imgui.BeginChild("##dz_eil" .. Z.id, imgui.ImVec2(0, perziura and -(perziurosAukstis + 8) or 0), false)
+    local nrPlotis = imgui.CalcTextSize("99.").x + 10
+    local mygtPlotis = imgui.CalcTextSize("Kop.Atstatyti").x + 40
+    for i, e in ipairs(Z.eilutes) do
+        local dabar = ffi.string(e.buf)
+        local pakeista = dabar ~= e.tekstas
+        imgui.AlignTextToFramePadding()
+        if Z.skiriasi and Z.skiriasi[e.nr] then
+            T(e.nr .. ".", SPALVA_GELTONA)
+            if imgui.IsItemHovered() then
+                imgui.SetTooltip("Serveryje kitaip nei įvesta.\nĮvesta: " .. Z.skiriasi[e.nr] .. "\nServeryje: " .. e.tekstas)
+            end
+        elseif pakeista then
+            T(e.nr .. ".", SPALVA_GELTONA)
+        else
+            TPilkas(e.nr .. ".")
+        end
+        imgui.SameLine(nrPlotis)
+        imgui.PushItemWidth(-mygtPlotis)
+        imgui.InputText("##dz_t" .. Z.id .. i, e.buf, dzinutes.BUFERIS)
+        imgui.PopItemWidth()
+        if imgui.IsItemHovered() and not imgui.IsItemActive() and dabar ~= "" then
+            imgui.BeginTooltip()
+            dzSpalvotai(dabar)
+            if pakeista then
+                imgui.Separator()
+                TPilkas("Buvo:")
+                dzSpalvotai(e.tekstas ~= "" and e.tekstas or "(tuščia)")
+            end
+            imgui.EndTooltip()
+        end
+        imgui.SameLine()
+        if imgui.SmallButton("Kop.##dz_k" .. Z.id .. i) then kopijavimas.kopijuoti(dabar, "dz_k" .. Z.id .. i) end
+        if imgui.IsItemHovered() then
+            imgui.SetTooltip(kopijavimas.raktas == "dz_k" .. Z.id .. i and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+                or "Kopijuoti eilutę su spalvų kodais")
+        end
+        if pakeista then
+            imgui.SameLine()
+            if imgui.SmallButton("Atstatyti##dz_a" .. Z.id .. i) then dzIrasyti(e.buf, e.tekstas) end
+        end
+    end
+    imgui.EndChild()
+
+    -- peržiūra kaip žaidime (tuščios eilutės nerodomos)
+    if perziura then
+        TPilkas("Peržiūra (kaip žaidimo lange, tuščios eilutės nerodomos):")
+        imgui.PushStyleColor(imgui.Col.ChildBg, imgui.ImVec4(0, 0, 0, 0.85))
+        imgui.BeginChild("##dz_pz" .. Z.id, imgui.ImVec2(0, 0), true)
+        for _, e in ipairs(Z.eilutes) do
+            local t = ffi.string(e.buf)
+            if apkarpyti(nuimtiSpalvas(t)) ~= "" then dzSpalvotai(t) end
+        end
+        imgui.EndChild()
+        imgui.PopStyleColor()
+    end
+end
+
+TURINYS.dzinute = function() dzSkiltis(dzinutes[1]) end
+TURINYS.dzinute2 = function() dzSkiltis(dzinutes[2]) end
 
 TURINYS.pakeitimai = function()
     T("Pakeitimai", nil, true)

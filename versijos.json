@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.2.0",
+   "failas": "versijos/prekeiviai120.lua",
+   "pastaba": "Direktoriaus žinutės"
+  },
+  {
    "versija": "1.1.1",
    "failas": "versijos/prekeiviai111.lua",
    "pastaba": "Atnaujinimų pataisymas"
