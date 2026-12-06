@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.4.0 – Reklama
+- Nauja skiltis „Reklama“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „reklama“, scriptas į /d parašo tavo nustatytą žinutę. Veikia ir uždarius meniu.
+- Cooldown nustatomas nuo 1 iki 15 min. Jei per cooldown vėl prašo reklamos, į /r parašoma, kad per greit (žinutę galima pakeisti, {liko} – kiek liko, {nickas} – kas prašė; ne dažniau nei kas 20 s).
+- Skiltyje: įjungimas, /d žinutė su ilgio skaitikliu, cooldown, kiek liko, „Siųsti reklamą dabar“, „Nunulinti“ ir sąrašas, kas prašė. Dev režime niekas nesiunčiama, tik parodoma.
+
 ## 1.3.4 – Kabutės žinutėse
 - /dzinute, /dzinute2: serveris nepriima simbolio ' (išsaugo kaip \'), todėl, jei jis yra eilutėse, rodomas įspėjimas ir mygtukas „Pakeisti ' į .“ – pvz. 300'000€ ir 300\'000€ tampa 300.000€.
 

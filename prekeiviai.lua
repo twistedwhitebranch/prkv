@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.3.4")
+script_version("1.4.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -90,6 +90,14 @@ local NUMATYTI_NUSTATYMAI = {
     zurnalas = false,            -- derinimo žurnalas (config\prekeiviai\zurnalai), pagal nutylėjimą išjungtas
     nustVersija = 1,             -- nustatymų failo versija (senų nustatymų perkėlimui)
     autoAtnaujinimai = true,     -- įkėlus scriptą tikrinti GitHub ir atsinaujinti
+    -- Reklama: į /r parašius "reklama" - nustatyta žinutė į /d
+    reklama = false,             -- įjungta
+    reklamaTekstas = "",         -- žinutė į /d
+    reklamaCd = 5,               -- min tarp reklamų (1-15)
+    reklamaAtsakyti = true,      -- per cooldown atsakyti į /r
+    reklamaAtsakymas = "Per greit prašote reklamos! Kita reklama galima po {liko}.",
+    reklamaPaskutine = 0,        -- kada paskutinį kartą išsiųsta (os.time)
+    reklamaKas = "",             -- kas tada paprašė
 }
 local nust = {}
 local nustatymaiPakeisti = false
@@ -1264,6 +1272,100 @@ function rlogas.atsitiktiniai(nuoT, ikiT)
     return D
 end
 
+---------------------------------------------------------------- REKLAMA (/r "reklama" -> /d)
+-- Kai kas nors į darbo raciją parašo "reklama":
+--   "{E8E1B}[racija]{EBC1F} Vardas_Pavarde: („Rangas“): reklama"
+-- scriptas į /d parašo nustatytą žinutę. Po to - cooldown (1-15 min, Nustatymai skiltyje "Reklama");
+-- jei per cooldown vėl prašo, į /r parašoma, kad per greit (ne dažniau nei kas 20 s).
+local reklama = {
+    zurnalas = {},          -- { {laikas, nickas, veiksmas} } naujausi pirmi
+    paskutinisAtsakymas = 0,
+    ATSAKYMO_PAUZE = 20,    -- s, kad /r atsakymai nefloodintų
+    tekstas = new.char[256](), atsakymas = new.char[256](), ikelta = false,
+}
+
+-- racijos eilutė -> nickas, žinutė (UTF-8) arba nil
+function reklama.racija(tekstas)
+    local pavyko, u = pcall(u8, nuimtiSpalvas(tekstas))
+    local t = apkarpyti(pavyko and u or nuimtiSpalvas(tekstas))
+    local nickas, likutis = t:match("^%[racija%]%s*([^%s:]+):%s*(.*)$")
+    if not nickas then return nil end
+    -- prieš žinutę - rangas skliaustuose: ("„rawr :3“): reklama"
+    local zinute = likutis:match("^%(„.-“%):%s*(.*)$") or likutis:match("^%(.-%):%s*(.*)$") or likutis
+    return nickas, apkarpyti(zinute)
+end
+
+function reklama.arReklama(zinute)
+    return (zinute:lower():gsub("[%p%s]+$", "")) == "reklama"
+end
+
+function reklama.liko()
+    return math.max(0, (nust.reklamaPaskutine or 0) + nust.reklamaCd * 60 - os.time())
+end
+
+function reklama.laikas(s)
+    if s >= 60 then return string.format("%d min %02d s", math.floor(s / 60), s % 60) end
+    return string.format("%d s", s)
+end
+
+local function rkIrasas(nickas, veiksmas)
+    table.insert(reklama.zurnalas, 1, { laikas = os.date("%H:%M:%S"), nickas = nickas, veiksmas = veiksmas })
+    while #reklama.zurnalas > 30 do table.remove(reklama.zurnalas) end
+end
+
+-- siunčia (Dev režime - tik parodo); vėluojama, kad nebūtų siunčiama iš hook'o vidaus
+local function rkSiusti(komanda)
+    if nust.dev then
+        pranesimas("(Dev) būtų išsiųsta: " .. komanda)
+        return
+    end
+    lua_thread.create(function()
+        wait(math.random(700, 1300))
+        siusti(komanda)
+    end)
+end
+
+-- nickas = kas paprašė (nil - paspaustas mygtukas)
+function reklama.siusti(nickas)
+    local t = apkarpyti(nust.reklamaTekstas or "")
+    if t == "" then
+        klaida("Reklama: nenustatyta /d žinutė (skiltis „Reklama“).")
+        rkIrasas(nickas or "-", "nenustatyta žinutė")
+        return
+    end
+    nust.reklamaPaskutine, nust.reklamaKas = os.time(), nickas or "(rankiniu būdu)"
+    nustatymaiPakeisti = true
+    rkSiusti("/d " .. t)
+    rkIrasas(nickas or "(rankiniu būdu)", "išsiųsta į /d")
+    pranesimas(string.format("Reklama išsiųsta į /d%s. Kita – po %d min.", nickas and (" (paprašė " .. nickas .. ")") or "", nust.reklamaCd))
+end
+
+-- iš onServerMessage
+function reklama.chatas(tekstas)
+    if not nust.reklama then return end
+    local nickas, zinute = reklama.racija(tekstas)
+    if not nickas or not reklama.arReklama(zinute) then return end
+    local liko = reklama.liko()
+    if liko <= 0 then
+        reklama.siusti(nickas)
+        return
+    end
+    if not nust.reklamaAtsakyti then
+        rkIrasas(nickas, "cooldown, liko " .. reklama.laikas(liko))
+        return
+    end
+    if os.time() - reklama.paskutinisAtsakymas < reklama.ATSAKYMO_PAUZE then
+        rkIrasas(nickas, "cooldown, neatsakyta (ką tik atsakyta)")
+        return
+    end
+    reklama.paskutinisAtsakymas = os.time()
+    local atsakymas = apkarpyti(nust.reklamaAtsakymas or "")
+    if atsakymas == "" then atsakymas = NUMATYTI_NUSTATYMAI.reklamaAtsakymas end
+    atsakymas = atsakymas:gsub("{liko}", reklama.laikas(liko)):gsub("{nickas}", (nickas:gsub("%%", "%%%%")))
+    rkSiusti("/r " .. atsakymas)
+    rkIrasas(nickas, "per greit, atsakyta į /r (liko " .. reklama.laikas(liko) .. ")")
+end
+
 ---------------------------------------------------------------- SERVERIO ATSAKYMAI
 function sampev.onServerMessage(spalva, tekstas)
     if derinimas.aktyvus() then
@@ -1287,6 +1389,8 @@ function sampev.onServerMessage(spalva, tekstas)
             if nust.slepti then return false end
         end
     end
+    -- "reklama" racijoje -> /d
+    reklama.chatas(tekstas)
 end
 
 function sampev.onShowDialog(id, stilius, antraste, mygtukas1, mygtukas2, tekstas)
@@ -1494,6 +1598,7 @@ KONST.SKIRTUKAI = {
     { id = "dzinute",     pavadinimas = "/dzinute" },
     { id = "dzinute2",    pavadinimas = "/dzinute2" },
     { id = "rlogas",      pavadinimas = "/rlogas" },
+    { id = "reklama",     pavadinimas = "Reklama" },
     { grupe = "Kita" },
     { id = "nustatymai",  pavadinimas = "Nustatymai" },
     { id = "pakeitimai",  pavadinimas = "Pakeitimai" },
@@ -1641,6 +1746,11 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.4.0", pavadinimas = "Reklama", pakeitimai = {
+        "Nauja skiltis „Reklama“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „reklama“, scriptas į /d parašo tavo nustatytą žinutę. Veikia ir uždarius meniu.",
+        "Cooldown nustatomas nuo 1 iki 15 min. Jei per cooldown vėl prašo reklamos, į /r parašoma, kad per greit (žinutę galima pakeisti, {liko} – kiek liko, {nickas} – kas prašė; ne dažniau nei kas 20 s).",
+        "Skiltyje: įjungimas, /d žinutė su ilgio skaitikliu, cooldown, kiek liko, „Siųsti reklamą dabar“, „Nunulinti“ ir sąrašas, kas prašė. Dev režime niekas nesiunčiama, tik parodoma.",
+    } },
     { versija = "1.3.4", pavadinimas = "Kabutės žinutėse", pakeitimai = {
         "/dzinute, /dzinute2: serveris nepriima simbolio ' (išsaugo kaip \\'), todėl, jei jis yra eilutėse, rodomas įspėjimas ir mygtukas „Pakeisti ' į .“ – pvz. 300'000€ ir 300\\'000€ tampa 300.000€.",
     } },
@@ -1705,6 +1815,8 @@ KONST.PAGRINDINIO_SKILTYS = {
     { "/dzinute",       "Direktoriaus žinutė: nuskaitoma su spalvų kodais, galima pataisyti bet kurią eilutę (net vieną žodį), "
                         .. "kopijuoti ir įklijuoti viską – scriptas pats paspaudžia Redaguoti ir įveda pakeistas eilutes." },
     { "/dzinute2",      "Tas pats antrai žinutei, plius rango, nuo kurio leidžiama žiūrėti, pasirinkimas." },
+    { "Reklama",        "Kai kas nors į /r parašo „reklama“, scriptas į /d parašo tavo žinutę; cooldown 1–15 min, per jį į /r "
+                        .. "atsakoma, kad per greit." },
     { "/rlogas",        "Pokalbių išrašas: scriptas perverčia visus puslapius pasirinktoms dienoms ir parodo viską vienoje vietoje "
                         .. "(nuo seniausios), su paieška, nicko filtru, „Kas kiek rašė“ ir kopijavimu." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
@@ -1751,7 +1863,8 @@ local function nustatymuRodikliai()
     if nustUI then return nustUI end
     nustUI = {}
     for k, v in pairs(nust) do
-        if type(v) == "boolean" then nustUI[k] = new.bool(v)
+        if type(v) == "string" then -- tekstai turi savo laukus
+        elseif type(v) == "boolean" then nustUI[k] = new.bool(v)
         elseif k == "langoAlfa" or k == "laukti" then nustUI[k] = new.float(v)
         else nustUI[k] = new.int(v) end
     end
@@ -2791,6 +2904,97 @@ TURINYS.rlogas = function()
     if paskutine < n then imgui.Dummy(imgui.ImVec2(1, (n - paskutine) * h)) end
     if n == 0 then TPilkas("Nieko nerasta.") end
     imgui.EndChild()
+end
+
+-- skiltis "Reklama"
+TURINYS.reklama = function()
+    local R = reklama
+    if not R.ikelta then
+        ffi.copy(R.tekstas, (nust.reklamaTekstas or ""):sub(1, 255))
+        ffi.copy(R.atsakymas, (nust.reklamaAtsakymas or ""):sub(1, 255))
+        R.ikelta = true
+    end
+    T("Reklama", nil, true)
+    imgui.PushTextWrapPos(0)
+    TPilkas("Kai kas nors į darbo raciją (/r) parašo „reklama“, scriptas į /d parašo tavo žinutę. Po to įsijungia "
+        .. "cooldown: jei per jį vėl prašo reklamos, į /r parašoma, kad per greit (ne dažniau nei kas "
+        .. R.ATSAKYMO_PAUZE .. " s). Veikia ir tada, kai meniu uždarytas.")
+    imgui.PopTextWrapPos()
+    imgui.Separator()
+
+    zymimasis("reklama", "Įjungta", "reaguoti į „reklama“ racijoje")
+    imgui.Spacing()
+
+    T("Žinutė į /d:")
+    imgui.PushItemWidth(-1)
+    if imgui.InputText("##rk_tekstas", R.tekstas, 256) then
+        nust.reklamaTekstas = ffi.string(R.tekstas)
+        nustatymaiPakeisti = true
+    end
+    imgui.PopItemWidth()
+    local ilgis = #saugusLtu("/d " .. apkarpyti(nust.reklamaTekstas or ""))
+    if apkarpyti(nust.reklamaTekstas or "") == "" then
+        T("Žinutė nenustatyta – reklama nebus siunčiama.", SPALVA_GELTONA)
+    else
+        T(string.format("Ilgis su /d: %d / 128", ilgis), ilgis > 128 and SPALVA_RAUDONA or nil)
+        if ilgis > 128 then imgui.SameLine() T("– per ilga, chatas tiek nepriims.", SPALVA_RAUDONA) end
+    end
+    imgui.Spacing()
+
+    slankiklisInt("reklamaCd", "Cooldown", 1, 15, "%d min")
+    imgui.Spacing()
+
+    zymimasis("reklamaAtsakyti", "Per cooldown atsakyti į /r", "kad per greit prašo")
+    if nust.reklamaAtsakyti then
+        imgui.PushItemWidth(-1)
+        if imgui.InputText("##rk_ats", R.atsakymas, 256) then
+            nust.reklamaAtsakymas = ffi.string(R.atsakymas)
+            nustatymaiPakeisti = true
+        end
+        imgui.PopItemWidth()
+        TPilkas("{liko} – kiek liko iki kitos reklamos, {nickas} – kas paprašė. Tuščia – numatyta žinutė.")
+    end
+    imgui.Separator()
+
+    -- būsena
+    local liko = R.liko()
+    if (nust.reklamaPaskutine or 0) > 0 then
+        T(string.format("Paskutinė reklama: %s (%s)", os.date("%Y-%m-%d %H:%M:%S", nust.reklamaPaskutine), tostring(nust.reklamaKas or "?")))
+    else
+        TPilkas("Reklama dar nesiųsta.")
+    end
+    if liko > 0 then
+        T("Cooldown: liko " .. R.laikas(liko), SPALVA_GELTONA)
+        imgui.SameLine()
+        if imgui.SmallButton("Nunulinti##rk_nul") then
+            nust.reklamaPaskutine = 0
+            nustatymaiPakeisti = true
+        end
+    else
+        T("Reklamą galima siųsti.", SPALVA_ZALIA)
+    end
+    if spalvotasMygtukas("Siųsti reklamą dabar##rk_dabar", MYGTUKAS_ZALIAS) then
+        if liko > 0 then
+            paklausti("Cooldown dar nesibaigė (liko " .. R.laikas(liko) .. "). Vis tiek siųsti reklamą į /d?", function() reklama.siusti(nil) end)
+        else
+            reklama.siusti(nil)
+        end
+    end
+    if nust.dev then
+        imgui.SameLine()
+        if imgui.SmallButton("Testas: kažkas parašė „reklama“ (Dev)##rk_test") then
+            reklama.chatas("{E8E1B0}[racija]{EBC1F0} Vardas_Pavarde: (\132Testas\147): reklama")
+        end
+    end
+    imgui.Separator()
+
+    T("Kas prašė (šią sesiją):")
+    if #R.zurnalas == 0 then TPilkas("Dar niekas.") end
+    for _, z in ipairs(R.zurnalas) do
+        TPilkas(z.laikas) imgui.SameLine()
+        T(z.nickas, SPALVA_AKCENTAS) imgui.SameLine()
+        T("– " .. z.veiksmas)
+    end
 end
 
 TURINYS.pakeitimai = function()

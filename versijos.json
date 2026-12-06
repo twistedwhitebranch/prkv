@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.4.0",
+   "failas": "versijos/prekeiviai140.lua",
+   "pastaba": "Reklama"
+  },
+  {
    "versija": "1.3.4",
    "failas": "versijos/prekeiviai134.lua",
    "pastaba": "Kabutės žinutėse"
