@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.5.0 – Respawn
+- Nauja skiltis „Respawn“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „respawn“ (ar „/respawn“), scriptas parašo /respawn 10 (komandą galima pakeisti). Kaip ir reklamai – cooldown 1–15 min, per jį į /r parašoma, kad per greit (žinutę galima pakeisti).
+- Reklama ir Respawn veikia atskirai: kiekvienas turi savo įjungimą, cooldown, /r atsakymą, „Siųsti dabar“ ir sąrašą, kas prašė.
+- Reklama dabar suveikia ir parašius „/reklama“.
+
 ## 1.4.0 – Reklama
 - Nauja skiltis „Reklama“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „reklama“, scriptas į /d parašo tavo nustatytą žinutę. Veikia ir uždarius meniu.
 - Cooldown nustatomas nuo 1 iki 15 min. Jei per cooldown vėl prašo reklamos, į /r parašoma, kad per greit (žinutę galima pakeisti, {liko} – kiek liko, {nickas} – kas prašė; ne dažniau nei kas 20 s).

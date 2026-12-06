@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.5.0",
+   "failas": "versijos/prekeiviai150.lua",
+   "pastaba": "Respawn"
+  },
+  {
    "versija": "1.4.0",
    "failas": "versijos/prekeiviai140.lua",
    "pastaba": "Reklama"
