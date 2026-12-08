@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.5.0")
+script_version("1.6.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -55,6 +55,7 @@ local KONST = {}
 local KOMANDOS = {
     pardavimai      = "/visipardavimai",      -- "Paskutiniai pardavimai" langas (prekeivių pardavimai, 7 d.)
     visidarbuotojai = "/visidarbuotojai %s",  -- darbuotojai konkrečiai dienai (data MMMM-MM-DD)
+    dstatistika     = "/dstatistika %s %s",   -- darbuotojo statistika: nickas, data MMMM-MM-DD (veikia ir atsijungusiems)
 }
 
 -- Pauzė tarp komandų (ms), kad neišmestų už flood.
@@ -72,6 +73,7 @@ local FAILAI = {
     pliusai     = DUOMENU_APLANKAS .. "\\pliusai.json",      -- paskutinis pliusų skaičiavimas
     rlogas      = DUOMENU_APLANKAS .. "\\rlogas.json",       -- paskutinis /rlogas nuskaitymas
     dzinutes    = DUOMENU_APLANKAS .. "\\dzinutes.json",     -- /dzinute, /dzinute2 ankstesnės versijos
+    misijos     = DUOMENU_APLANKAS .. "\\misijos.json",      -- dienos misijų anketos ir /dstatistika rezultatai
     atnaujinta  = DUOMENU_APLANKAS .. "\\atnaujinta.txt",   -- po atnaujinimo: iš kurios versijos
 }
 
@@ -106,6 +108,7 @@ local NUMATYTI_NUSTATYMAI = {
     respawnAtsakymas = "Per greit prašote respawn! Kitas galimas po {liko}.",
     respawnPaskutine = 0,
     respawnKas = "",
+    misijosPuslapiu = 3,         -- kiek paskutinių dienos misijų temos puslapių siųstis
 }
 local nust = {}
 local nustatymaiPakeisti = false
@@ -721,6 +724,37 @@ local function pliusuIrasyti(R, data, eilutes)
     end
 end
 
+-- vienos dienos /visidarbuotojai <data> (kviečiama iš lua_thread): eilutės arba nil, kai nėra prieigos
+function pliusai.diena(data)
+    prieiga.pauze()
+    local pradzia = localClock()
+    rinkimas.darbuotojai = { eilutes = {}, paskutine = pradzia }
+    siusti(string.format(KOMANDOS.visidarbuotojai, data))
+    while true do
+        wait(100)
+        local r, dabar = rinkimas.darbuotojai, localClock()
+        -- langas ateina po visų chato eilučių, tad tai pabaigos ženklas
+        if r.langas or (#r.eilutes > 0 and dabar - r.paskutine >= 0.6)
+                or (#r.eilutes == 0 and dabar - pradzia >= LAUKTI_ILGIAUSIAI + 1) or prieiga.klaida then
+            break
+        end
+    end
+    local r = rinkimas.darbuotojai
+    rinkimas.darbuotojai = nil
+    if prieiga.klaida then return nil end
+    -- langas turi pilnas eilutes (chate jos gali būti nukirptos), tad jei jis atėjo - imam iš jo
+    local eilutes = r.eilutes
+    if r.langas then
+        local isLango = {}
+        for eil in (tostring(r.langas) .. "\n"):gmatch("(.-)\n") do
+            local d = pliusai.eilute(eil)
+            if d then isLango[#isLango + 1] = d end
+        end
+        if #isLango > 0 then eilutes = isLango end
+    end
+    return eilutes
+end
+
 function pliusai.tikrinti(nuoT, ikiT)
     local P = pliusai
     local datos, kl = P.datos(nuoT, ikiT)
@@ -737,36 +771,12 @@ function pliusai.tikrinti(nuoT, ikiT)
             if P.stabdyti then break end
             eiga.dabar, eiga.tekstas = i - 1, "Pliusai: /visidarbuotojai " .. data
             P.vyksta.dabar = i - 1
-            prieiga.pauze()
-            local pradzia = localClock()
-            rinkimas.darbuotojai = { eilutes = {}, paskutine = pradzia }
-            siusti(string.format(KOMANDOS.visidarbuotojai, data))
-            while true do
-                wait(100)
-                local r, dabar = rinkimas.darbuotojai, localClock()
-                -- langas ateina po visų chato eilučių, tad tai pabaigos ženklas
-                if r.langas or (#r.eilutes > 0 and dabar - r.paskutine >= 0.6)
-                        or (#r.eilutes == 0 and dabar - pradzia >= LAUKTI_ILGIAUSIAI + 1) or prieiga.klaida then
-                    break
-                end
-            end
-            local r = rinkimas.darbuotojai
-            rinkimas.darbuotojai = nil
-            if prieiga.klaida then
+            local eilutes = P.diena(data)
+            if not eilutes then
                 P.vyksta, uzimtas = nil, false
                 P.klaida = "Neturi prieigos prie " .. (tostring(prieiga.klaida):match("^(/%S+)") or tostring(prieiga.klaida)) .. " (reikia būti prekeivių direktoriumi ar pavaduotoju)."
                 baigtiEiga("nutraukta")
                 return
-            end
-            -- langas turi pilnas eilutes (chate jos gali būti nukirptos), tad jei jis atėjo - imam iš jo
-            local eilutes = r.eilutes
-            if r.langas then
-                local isLango = {}
-                for eil in (tostring(r.langas) .. "\n"):gmatch("(.-)\n") do
-                    local d = P.eilute(eil)
-                    if d then isLango[#isLango + 1] = d end
-                end
-                if #isLango > 0 then eilutes = isLango end
             end
             if #eilutes == 0 then R.neatsake[data] = true end
             pliusuIrasyti(R, data, eilutes)
@@ -1611,6 +1621,507 @@ function atnaujinimai.tikrinti(rankiniu, isNaujo)
     end)
 end
 
+---------------------------------------------------------------- DIENOS MISIJOS (sarg.lt tema + /dstatistika)
+-- Iš forumo temos „Dienos misija“ paimamos anketos (Vardas_Pavardė, Misijos data, nuotraukos), tada kiekvienai
+-- scriptas paklausia serverio /dstatistika <nickas> <MMMM-MM-DD> (veikia ir atsijungusiems) ir paima:
+--   Prekeivių: "Paketai: 35 0" (pirmas skaičius - tos dienos), "Katana: 16 0", "Kanapės/Heroinas/Kokainas: ..."
+--   Bendra -> Šiandien: "Darbo pelnas: 11.265.000", "Su uniforma: 359 min"
+-- Paketai: kas 5 - 1 procentas, daugiausia 10 per dieną. Savaitės dienos misija tikrinama, kiek leidžia duomenys
+-- (trečiadienio iškvietimai ir šeštadienio pardavimai - iš /visidarbuotojai <data>).
+local misijos = {
+    URL = "https://sarg.lt/index.php?/topic/449953-dienos-misija/",
+    duomenys = nil,       -- { anketos = { {raktas, nickas, data, dataTekstas, nuotraukos, autorius, irasyta, kartu, rankinis} }, gauta, saltinis, puslapiu }
+    rezultatai = {},      -- [raktas] = { paketai, katanos, pelnas, uniforma, zole, heroinas, kokainas, iskv, pard, gauta, klaida }
+    vyksta = nil, stabdyti = false, klaida = nil, busena = nil,
+    nuo = new.char[16](), iki = new.char[16](), paieska = new.char[32](),
+    vNickas = new.char[32](), vData = new.char[16](),
+    tikPastabos = new.bool(false), visasIsNaujo = false,
+    PAKETAI = 5, MAX_PROC = 10,
+    SAVAITE = { [0] = "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis" },
+    ZENKLAI = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " },
+}
+
+-- savaitės dienos misija: tikrinimas(r) -> true (įvykdyta) / false (ne) / nil (tikrinti ranka), tekstas
+local function msSk(v) return v and formatuotiSuma(v) or "?" end
+misijos.DIENOS = {
+    [1] = { "Parduoti 10 katanų", function(r)
+        if not r.katanos then return nil, "katanų nėra statistikoje" end
+        return r.katanos >= 10, string.format("katanų: %d / 10", r.katanos) end },
+    [2] = { "Uždirbti 2.000.000 €", function(r)
+        if not r.pelnas then return nil, "pelno nėra statistikoje" end
+        return r.pelnas >= 2000000, string.format("pelnas: %s / 2.000.000 €", msSk(r.pelnas)) end },
+    [3] = { "Priimti 4 iškvietimus", function(r)
+        if not r.iskv then return nil, "iškvietimų gauti nepavyko – tikrinti /info nuotraukoje" end
+        return r.iskv >= 4, string.format("iškvietimų: %d / 4", r.iskv) end },
+    [4] = { "100 min su darbine apranga", function(r)
+        if not r.uniforma then return nil, "minučių nėra statistikoje" end
+        return r.uniforma >= 100, string.format("su uniforma: %d / 100 min", r.uniforma) end },
+    [5] = { "50 km darbiniu transportu vienu metu", function()
+        return nil, "tikrinti nuotraukose (2 nuotraukos)" end },
+    [6] = { "Aptarnauti 3 klientus", function(r)
+        if not r.pard then return nil, "tikrinti /pardavimai nuotraukoje" end
+        if r.pard < 3 then return false, string.format("pardavimų: %d – mažiau nei 3", r.pard) end
+        return nil, string.format("pardavimų: %d – ar 3 skirtingi klientai, tikrinti /pardavimai", r.pard) end },
+    [0] = { "Vienu metu parduoti 1000 g/mg", function(r)
+        local m = math.max(r.zole or 0, r.heroinas or 0, r.kokainas or 0)
+        if m < 1000 then return false, string.format("per dieną parduota daugiausia %s – mažiau nei 1000", msSk(m)) end
+        return nil, string.format("per dieną iki %s g/mg – ar vienu metu, tikrinti /pardavimai", msSk(m)) end },
+}
+
+function misijos.savaitesDiena(data)
+    local t = datosLaikas(data or "")
+    return t and tonumber(os.date("%w", t)) or nil
+end
+
+-- tos dienos procentai už paketus
+function misijos.procentai(paketai)
+    return math.min(math.floor((paketai or 0) / misijos.PAKETAI), misijos.MAX_PROC)
+end
+
+---- /dstatistika langas (cp1257) -> rezultatas arba nil
+function misijos.statistika(tekstas)
+    local r, sekcija, sub = {}, nil, nil
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        local t = apkarpyti(nuimtiSpalvas(dzU8((eil:gsub("\r$", "")))))
+        local antraste = t:match("^([^:%d][^:]*):$")
+        if antraste then
+            if antraste == "Šiandien" or antraste == "Visų laikų" or antraste:find("^Kroviniai") then
+                sub = antraste
+            else
+                sekcija, sub = antraste, nil
+            end
+        else
+            local pav, sk = t:match("^([^:]+):%s*([%d%.,]+)")
+            if pav then
+                local v = tonumber((sk:gsub("[%.,]", "")))
+                if sekcija == "Prekeivių" then
+                    if pav == "Paketai" then r.paketai = v
+                    elseif pav == "Katana" then r.katanos = v
+                    elseif pav == "Kanapės" then r.zole = v
+                    elseif pav == "Heroinas" then r.heroinas = v
+                    elseif pav == "Kokainas" then r.kokainas = v end
+                elseif sekcija == "Bendra" and sub == "Šiandien" then
+                    if pav == "Darbo pelnas" then r.pelnas = v
+                    elseif pav == "Su uniforma" then r.uniforma = v end
+                end
+            end
+        end
+    end
+    if r.paketai == nil and r.pelnas == nil then return nil end
+    return r
+end
+
+---- forumas
+function misijos.utf8(kodas)
+    kodas = tonumber(kodas) or 63
+    if kodas < 0x80 then return string.char(kodas) end
+    if kodas < 0x800 then return string.char(0xC0 + math.floor(kodas / 0x40), 0x80 + kodas % 0x40) end
+    if kodas < 0x10000 then
+        return string.char(0xE0 + math.floor(kodas / 0x1000), 0x80 + math.floor(kodas / 0x40) % 0x40, 0x80 + kodas % 0x40)
+    end
+    return "?"
+end
+
+function misijos.tekstas(html)
+    local t = html:gsub("<br%s*/?>", "\n"):gsub("</[pP]>", "\n"):gsub("</div>", "\n"):gsub("<[^>]*>", "")
+    t = t:gsub("&#[xX](%x+);", function(h) return misijos.utf8(tonumber(h, 16)) end)
+    t = t:gsub("&#(%d+);", misijos.utf8)
+    t = t:gsub("&(%a+);", function(v) return misijos.ZENKLAI[v] or ("&" .. v .. ";") end)
+    return (t:gsub("\194\160", " "))   -- UTF-8 nbsp
+end
+
+-- "2026.12.05", "2026-12-05 ir paketai", "12 05", "12.06", "05.12.2026" -> "2026-12-05" arba nil.
+-- Be metų: imama ta tvarka (mėn. diena ar diena mėn.), kuri ne ateityje ir arčiausiai šiandienos / įrašymo datos.
+function misijos.data(tekstas, apie)
+    local t = apkarpyti(tekstas or "")
+    local y, m, d = t:match("^(%d%d%d%d)%s*[%.%-/ ]%s*(%d%d?)%s*[%.%-/ ]%s*(%d%d?)")
+    if not y then
+        local d2, m2, y2 = t:match("^(%d%d?)%s*[%.%-/ ]%s*(%d%d?)%s*[%.%-/ ]%s*(%d%d%d%d)")
+        if d2 then y, m, d = y2, m2, d2 end
+    end
+    if y then
+        local s = string.format("%04d-%02d-%02d", tonumber(y), tonumber(m), tonumber(d))
+        return datosLaikas(s) and s or nil
+    end
+    local a, b = t:match("^(%d%d?)%s*[%.%-/ ]%s*(%d%d?)")
+    if not a then return nil end
+    local riba = (apie or os.time()) + 86400
+    local geriausia, skirtumas
+    for _, md in ipairs({ { a, b }, { b, a } }) do
+        for _, metai in ipairs({ tonumber(os.date("%Y", riba)), tonumber(os.date("%Y", riba)) - 1 }) do
+            local s = string.format("%04d-%02d-%02d", metai, tonumber(md[1]), tonumber(md[2]))
+            local laikas = datosLaikas(s)
+            if laikas and laikas <= riba and (not skirtumas or riba - laikas < skirtumas) then
+                geriausia, skirtumas = s, riba - laikas
+            end
+        end
+    end
+    return geriausia
+end
+
+-- išmeta citatas (<blockquote>), pradedant vidinėmis; grąžina tekstą be jų
+function misijos.beCitatu(html)
+    for _ = 1, 50 do
+        local paskutine
+        for p in html:gmatch("()<blockquote") do paskutine = p end
+        if not paskutine then break end
+        local _, pab = html:find("</blockquote>", paskutine, true)
+        html = html:sub(1, paskutine - 1) .. (pab and html:sub(pab + 1) or "")
+    end
+    return html
+end
+
+-- vieno įrašo (posto) turinys -> anketa arba nil
+local function msAnketa(html, autorius, irasyta)
+    html = misijos.beCitatu(html)
+    local t = misijos.tekstas(html)
+    local nickas = t:match("Vardas_Pavard[^:\n]*:[ \t]*([%w%[%]%._%-]+_[%w%[%]%._%-]+)")
+    if not nickas then return nil end
+    local dataT = t:match("Misijos data[^:\n]*:[ \t]*([^\n]*)") or ""
+    local apie = nil
+    if irasyta then
+        local Y, M, D = irasyta:match("^(%d+)%-(%d+)%-(%d+)")
+        if Y then apie = os.time({ year = tonumber(Y), month = tonumber(M), day = tonumber(D), hour = 12 }) end
+    end
+    local a = { nickas = nickas, dataTekstas = apkarpyti(dataT), autorius = autorius, irasyta = irasyta, nuotraukos = {} }
+    a.data = misijos.data(dataT, apie)
+    -- nuotraukos: nuorodos (imgur ir pan.); išsaugotame puslapyje - vietinis failas, iš kurio vardo atkuriam imgur adresą
+    local matyta = {}
+    for href in html:gmatch('<a[^>]-href="([^"]+)"') do
+        local url = href:gsub("&amp;", "&")
+        local paveiksl = url:lower():match("%.png$") or url:lower():match("%.jpe?g$") or url:lower():match("%.gif$")
+            or url:lower():match("%.webp$")
+        if not url:match("^https?://") then
+            -- išsaugotame puslapyje vietoj adreso - failas "..._files/X0zFBli.png"; imgur ID - 7 simboliai
+            local vardas = paveiksl and url:match("([%w%-_]+%.%a+)$")
+            if vardas and vardas:match("^%w%w%w%w%w%w%w%.%a+$") then url = "https://i.imgur.com/" .. vardas
+            elseif vardas then url = "failas: " .. vardas
+            else url = nil end
+        elseif url:find("index.php", 1, true) or not (url:find("imgur", 1, true) or paveiksl) then
+            url = nil
+        end
+        if url and not matyta[url] then matyta[url] = true a.nuotraukos[#a.nuotraukos + 1] = url end
+    end
+    for src in html:gmatch('<img[^>]-src="(https?://[^"]+)"') do
+        if (src:find("imgur", 1, true)) and not matyta[src] then matyta[src] = true a.nuotraukos[#a.nuotraukos + 1] = src end
+    end
+    return a
+end
+
+-- visas puslapis -> anketos, puslapių skaičius
+-- atsakymas, cituojantis anketas: "Patvirtinta." / "Nepatvirtinta" / "Atmesta" ...
+local function msVertinimas(tekstas)
+    local t = tekstas:lower()
+    if t:find("nepatvirtint", 1, true) or t:find("atmest", 1, true) or t:find("neįskait", 1, true)
+            or t:find("neužskait", 1, true) or t:find("netink", 1, true) then
+        return "atmesta"
+    end
+    if t:find("patvirtint", 1, true) or t:find("įskaityt", 1, true) or t:find("užskaityt", 1, true) then return "patvirtinta" end
+    return nil
+end
+
+-- visas puslapis -> anketos, puslapių skaičius, vertinimai [anketos įrašo ID] = { busena, kas, kada, tekstas }
+function misijos.atpazinti(html)
+    local anketos, vertinimai = {}, {}
+    local puslapiu = tonumber(html:match("Puslapis%s+%d+%s+iš%s+(%d+)"))
+    local pradzios = {}
+    for p in html:gmatch("()<article ") do pradzios[#pradzios + 1] = p end
+    local dalys = #pradzios
+    for i, p in ipairs(pradzios) do
+        local straipsnis = html:sub(p + 9, (pradzios[i + 1] or #html + 1) - 1)
+        local turinys = straipsnis:match('data%-role="commentContent"[^>]*>(.-)<div class="ipsItemControls"')
+            or straipsnis:match('data%-role="commentContent"[^>]*>(.*)')
+        if turinys then
+            local autorius = straipsnis:match('cAuthorPane_author.-class="ipsType_break">(.-)</a>')
+            autorius = autorius and autorius:gsub("<[^>]*>", "")
+            local irasyta = straipsnis:match('<time datetime="([^"]+)"')
+            local a = msAnketa(turinys, autorius and apkarpyti(autorius) or nil, irasyta)
+            if a then
+                a.id = straipsnis:match('^id="elComment_(%d+)"')
+                anketos[#anketos + 1] = a
+            else
+                -- atsakymas: kurias anketas cituoja ir ką parašė
+                local savas = apkarpyti((misijos.tekstas(misijos.beCitatu(turinys)):gsub("%s+", " ")))
+                local busena = msVertinimas(savas)
+                if busena then
+                    for cid in turinys:gmatch('data%-ipsquote%-contentcommentid="(%d+)"') do
+                        vertinimai[cid] = { busena = busena, kas = autorius and apkarpyti(autorius) or nil,
+                            kada = irasyta, tekstas = savas:sub(1, 200) }
+                    end
+                end
+            end
+        end
+    end
+    if dalys == 0 then
+        -- kitokia struktūra: ieškom anketų visame tekste (be <script>, kur tas pats tekstas JSON'e)
+        local be = html:gsub("<script.-</script>", "")
+        local t = be
+        local pos = {}
+        for p in t:gmatch("()Vardas_Pavard") do pos[#pos + 1] = p end
+        for i, p in ipairs(pos) do
+            local a = msAnketa(t:sub(p, (pos[i + 1] or #t + 1) - 1))
+            if a then anketos[#anketos + 1] = a end
+        end
+    end
+    return anketos, puslapiu, vertinimai
+end
+
+-- sujungia anketas: tas pats nickas + data = viena (pažymima, kiek kartų pateikta)
+function misijos.sujungti(senos, naujos)
+    local pagal, r = {}, {}
+    local function prideti(a, perkelti)
+        local raktas = a.nickas:lower() .. "|" .. tostring(a.data or ("?" .. tostring(a.dataTekstas)))
+        local x = pagal[raktas]
+        if not x then
+            x = { raktas = raktas, nickas = a.nickas, data = a.data, dataTekstas = a.dataTekstas, autorius = a.autorius,
+                  irasyta = a.irasyta, nuotraukos = {}, kartu = 0, ids = {}, rankinis = a.rankinis, vertinimas = a.vertinimas }
+            pagal[raktas] = x
+            r[#r + 1] = x
+        end
+        local naujas = not (a.id and x.ids[a.id])
+        if a.id then x.ids[a.id] = true end
+        if perkelti then
+            x.kartu, x.ids = a.kartu or 1, a.ids or x.ids
+        elseif naujas then
+            x.kartu = x.kartu + 1
+        end
+        local m = {}
+        for _, u in ipairs(x.nuotraukos) do m[u] = true end
+        for _, u in ipairs(a.nuotraukos or {}) do if not m[u] then m[u] = true x.nuotraukos[#x.nuotraukos + 1] = u end end
+    end
+    for _, a in ipairs(senos or {}) do prideti(a, true) end
+    for _, a in ipairs(naujos or {}) do prideti(a) end
+    return r
+end
+
+local function msIssaugoti()
+    rasytiJson(FAILAI.misijos, { duomenys = misijos.duomenys, rezultatai = misijos.rezultatai })
+end
+
+local function msPritaikyti(anketos, saltinis, puslapiu, vertinimai)
+    -- vertinimas (patvirtinta / atmesta) - pagal cituotą įrašo ID; vėlesnis atsakymas svarbesnis
+    for _, a in ipairs(anketos) do
+        local v = a.id and vertinimai and vertinimai[a.id]
+        if v and (not a.vertinimas or tostring(v.kada) >= tostring(a.vertinimas.kada)) then a.vertinimas = v end
+    end
+    local D = misijos.duomenys or {}
+    -- rankiniu būdu pridėtos lieka
+    local rankines = {}
+    for _, a in ipairs(D.anketos or {}) do if a.rankinis then rankines[#rankines + 1] = a end end
+    misijos.duomenys = { anketos = misijos.sujungti(rankines, anketos), gauta = os.date("%Y-%m-%d %H:%M"),
+        saltinis = saltinis, puslapiu = puslapiu }
+    msIssaugoti()
+    misijos.busena = nil
+    pranesimas(string.format("Dienos misijos (%s): %d anketų.", saltinis, #misijos.duomenys.anketos))
+end
+
+local function msPuslapioUrl(n)
+    local baze = misijos.URL
+    return n <= 1 and baze or (baze .. "page/" .. n .. "/")
+end
+
+-- parsiunčia paskutinius nust.misijosPuslapiu temos puslapius
+function misijos.parsiusti()
+    local M = misijos
+    if M.siunciama then return end
+    M.siunciama, M.busena = true, "Siunčiama iš sarg.lt..."
+    lua_thread.create(function()
+        local tmp = DUOMENU_APLANKAS .. "\\misijos_tmp.html"
+        local function gauti(n)
+            local html = atnaujinimai.parsisiusti(msPuslapioUrl(n), tmp, true) and atnaujinimai.skaityti(tmp) or nil
+            os.remove(tmp)
+            return html
+        end
+        local html = gauti(1)
+        if not html then
+            M.siunciama, M.busena = false, "Nepavyko pasiekti sarg.lt. Gali įkelti išsaugotą puslapį iš failo."
+            klaida("Dienos misijos: nepavyko pasiekti sarg.lt.")
+            return
+        end
+        local anketos, puslapiu, vert1 = M.atpazinti(html)
+        puslapiu = puslapiu or 1
+        local visos, vertinimai = {}, {}
+        local function vert(v) for k, x in pairs(v or {}) do if not vertinimai[k] or tostring(x.kada) > tostring(vertinimai[k].kada) then vertinimai[k] = x end end end
+        local nuo = math.max(1, puslapiu - (nust.misijosPuslapiu or 3) + 1)
+        for n = nuo, puslapiu do
+            local a, v = anketos, vert1
+            if n ~= 1 then
+                M.busena = string.format("Siunčiamas %d puslapis iš %d...", n, puslapiu)
+                local h = gauti(n)
+                if h then
+                    local a2, _, v2 = M.atpazinti(h)
+                    a, v = a2, v2
+                else
+                    a, v = {}, nil
+                end
+            end
+            vert(v)
+            for _, x in ipairs(a) do visos[#visos + 1] = x end
+        end
+        M.siunciama = false
+        if #visos == 0 then
+            M.busena = "Puslapyje anketų nerasta (gal reikia prisijungti prie svetainės). Gali įkelti iš failo."
+            klaida("Dienos misijos: anketų nerasta.")
+            return
+        end
+        msPritaikyti(visos, string.format("sarg.lt, psl. %d–%d iš %d", nuo, puslapiu, puslapiu), puslapiu, vertinimai)
+    end)
+end
+
+-- įkelia Ctrl+S išsaugotus puslapius: config\prekeiviai\misijos*.htm*
+function misijos.isFailu()
+    local visos, failu, vertinimai = {}, 0, {}
+    local h, f = findFirstFile(DUOMENU_APLANKAS .. "\\misijos*.htm*")
+    while f do
+        local html = atnaujinimai.skaityti(DUOMENU_APLANKAS .. "\\" .. f)
+        if html then
+            failu = failu + 1
+            local a, _, v = misijos.atpazinti(html)
+            for _, x in ipairs(a) do visos[#visos + 1] = x end
+            for k, x in pairs(v) do if not vertinimai[k] or tostring(x.kada) > tostring(vertinimai[k].kada) then vertinimai[k] = x end end
+        end
+        f = findNextFile(h)
+    end
+    if h then findClose(h) end
+    if failu == 0 then
+        misijos.busena = "Failų nerasta. Išsaugok temos puslapį (Ctrl+S) kaip moonloader\\config\\prekeiviai\\misijos.html"
+        klaida("Dienos misijos: nerasta moonloader\\config\\prekeiviai\\misijos*.html.")
+        return
+    end
+    if #visos == 0 then
+        misijos.busena = "Failuose anketų nerasta."
+        klaida("Dienos misijos: failuose anketų nerasta.")
+        return
+    end
+    msPritaikyti(visos, string.format("failai (%d)", failu), nil, vertinimai)
+end
+
+-- rankiniu būdu: nickas + data
+function misijos.prideti(nickas, dataT)
+    nickas = apkarpyti(nickas or "")
+    local data = misijos.data(dataT)
+    if nickas == "" or not data then klaida("Dienos misijos: įvesk nicką ir datą (MMMM-MM-DD).") return nil end
+    local D = misijos.duomenys or { anketos = {}, gauta = os.date("%Y-%m-%d %H:%M"), saltinis = "ranka" }
+    misijos.duomenys = D
+    D.anketos = misijos.sujungti(D.anketos, { { nickas = nickas, data = data, dataTekstas = data, nuotraukos = {}, rankinis = true } })
+    msIssaugoti()
+    return nickas:lower() .. "|" .. data
+end
+
+-- anketos laikotarpyje
+function misijos.laikotarpyje(nuoT, ikiT)
+    local r = {}
+    for _, a in ipairs((misijos.duomenys or {}).anketos or {}) do
+        if a.data and a.data >= nuoT and a.data <= ikiT then r[#r + 1] = a end
+    end
+    return r
+end
+
+-- /dstatistika kiekvienai anketai (ir /visidarbuotojai trečiadieniams / šeštadieniams)
+function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
+    local M = misijos
+    if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
+    local sarasas = {}
+    for _, a in ipairs((M.duomenys or {}).anketos or {}) do
+        if (tikRaktas and a.raktas == tikRaktas) or (not tikRaktas and a.data and a.data >= nuoT and a.data <= ikiT) then
+            if a.data and a.data <= os.date(DATOS_FORMATAS) and (isNaujo or tikRaktas or not (M.rezultatai[a.raktas] and not M.rezultatai[a.raktas].klaida)) then
+                sarasas[#sarasas + 1] = a
+            end
+        end
+    end
+    if #sarasas == 0 then
+        M.klaida = "Nėra ką tikrinti: visos laikotarpio anketos jau patikrintos (spausk „Tikrinti iš naujo“) arba anketų nėra."
+        return
+    end
+    if nust.dev then
+        for _, a in ipairs(sarasas) do
+            M.rezultatai[a.raktas] = { paketai = math.random(0, 70), katanos = math.random(0, 20), pelnas = math.random(0, 60) * 100000,
+                uniforma = math.random(0, 400), zole = math.random(0, 30) * 100, heroinas = math.random(0, 20) * 100,
+                kokainas = math.random(0, 10) * 100, iskv = math.random(0, 8), pard = math.random(0, 8), gauta = os.date("%Y-%m-%d %H:%M") }
+        end
+        M.klaida = nil
+        pranesimas(string.format("(Dev) Dienos misijos: sugeneruota %d rezultatų.", #sarasas))
+        return
+    end
+    -- dienos, kurioms reikia /visidarbuotojai (trečiadienis - iškvietimai, šeštadienis - pardavimai)
+    local dienos, matyta = {}, {}
+    for _, a in ipairs(sarasas) do
+        local sd = M.savaitesDiena(a.data)
+        if (sd == 3 or sd == 6) and not matyta[a.data] then matyta[a.data] = true dienos[#dienos + 1] = a.data end
+    end
+    uzimtas, M.stabdyti, M.klaida = true, false, nil
+    pradetiEiga("Dienos misijos: " .. #sarasas .. " anketų", #sarasas + #dienos, true)
+    prieiga.klaida = nil
+    M.vyksta = { dabar = 0, viso = #sarasas + #dienos }
+    lua_thread.create(function()
+        local pavyko, kl = pcall(function()
+            local darbuotojai = {}
+            for _, data in ipairs(dienos) do
+                if M.stabdyti then return nil end
+                eiga.tekstas = "Dienos misijos: /visidarbuotojai " .. data
+                local eilutes = pliusai.diena(data)
+                if not eilutes then return "Neturi prieigos prie /visidarbuotojai." end
+                darbuotojai[data] = {}
+                for _, d in ipairs(eilutes) do darbuotojai[data][d.nickas:lower()] = d end
+                eiga.dabar, M.vyksta.dabar = eiga.dabar + 1, M.vyksta.dabar + 1
+            end
+            for _, a in ipairs(sarasas) do
+                if M.stabdyti then return nil end
+                eiga.tekstas = string.format("Dienos misijos: /dstatistika %s %s", a.nickas, a.data)
+                dzinutes.laukiama = { eile = {} }
+                prieiga.pauze()
+                siusti(string.format(KOMANDOS.dstatistika, a.nickas, a.data))
+                local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+                if prieiga.klaida then
+                    dzinutes.laukiama = nil
+                    return "Neturi prieigos prie " .. (KOMANDOS.dstatistika:match("^(/%S+)")) .. "."
+                end
+                local r
+                if not d then
+                    r = { klaida = "serveris neatsakė (gal neteisingas nickas?)" }
+                else
+                    r = M.statistika(d.tekstas) or { klaida = "netikėtas serverio langas: " .. tostring(d.antraste) }
+                    dzUzdaryti(d)
+                end
+                dzinutes.laukiama = nil
+                local dv = darbuotojai[a.data] and darbuotojai[a.data][a.nickas:lower()]
+                -- nėra sąraše (pvz. jau išėjo iš darbo) - paliekam nežinomą, kad nebūtų „neįvykdyta“ be pagrindo
+                if dv then r.iskv, r.pard = dv.iskv, dv.pard end
+                r.gauta = os.date("%Y-%m-%d %H:%M")
+                M.rezultatai[a.raktas] = r
+                eiga.dabar, M.vyksta.dabar = eiga.dabar + 1, M.vyksta.dabar + 1
+            end
+            return nil
+        end)
+        dzinutes.laukiama, rinkimas.darbuotojai = nil, nil
+        if not pavyko then kl = "Klaida: " .. tostring(kl) end
+        msIssaugoti()
+        M.vyksta, M.klaida = nil, kl
+        uzimtas = false
+        if kl then
+            klaida("Dienos misijos: " .. kl)
+            baigtiEiga("nutraukta")
+        else
+            pranesimas(string.format("Dienos misijos: patikrinta %d anketų%s.", #sarasas, M.stabdyti and " (sustabdyta)" or ""))
+            baigtiEiga(M.stabdyti and "nutraukta" or nil)
+        end
+    end)
+end
+
+-- Dev režimui
+function misijos.atsitiktiniai()
+    local anketos = {}
+    for i = 0, 6 do
+        local data = os.date(DATOS_FORMATAS, os.time() - i * 86400)
+        for _ = 1, math.random(1, 4) do
+            local n = VARDAI[math.random(#VARDAI)] .. "_" .. PAVARDES[math.random(#PAVARDES)]
+            anketos[#anketos + 1] = { nickas = n, data = data, dataTekstas = data, autorius = n,
+                nuotraukos = { "https://i.imgur.com/Pavyzd" .. math.random(1, 9) .. ".png" } }
+        end
+    end
+    msPritaikyti(anketos, "Dev (atsitiktiniai)")
+end
+
 ---------------------------------------------------------------- UI: BŪSENA
 local ui = {
     atidarytas = new.bool(false),
@@ -1634,6 +2145,7 @@ KONST.SKIRTUKAI = {
     { grupe = "Prekeiviai" },
     { id = "pardavimai",  pavadinimas = "Pardavimai" },
     { id = "pliusai",     pavadinimas = "Pliusai" },
+    { id = "misijos",     pavadinimas = "Dienos misijos" },
     { grupe = "Direktorius" },
     { id = "dzinute",     pavadinimas = "/dzinute" },
     { id = "dzinute2",    pavadinimas = "/dzinute2" },
@@ -1787,6 +2299,11 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.0", pavadinimas = "Dienos misijos", pakeitimai = {
+        "Nauja skiltis „Dienos misijos“ (Prekeiviai): parsiunčia paskutinius sarg.lt temos „Dienos misija“ puslapius (arba įkelia Ctrl+S išsaugotus misijos*.html) ir iš kiekvienos anketos paima nicką, misijos datą (supranta 2026.12.05, 12 05, 12.06 ir pan.) ir nuotraukų nuorodas. Iš tavo atsakymų „Patvirtinta.“ su citatomis matosi, kurios anketos jau patvirtintos.",
+        "„Tikrinti“ kiekvienai pasirinkto laikotarpio anketai paklausia serverio /dstatistika <nickas> <data> (veikia ir atsijungusiems): paketai -> procentai (kas 5 paketai – 1 %, daugiausia 10 % per dieną) ir tos dienos misija – katanos, pelnas, minutės su uniforma tikrinamos automatiškai, trečiadienio iškvietimai ir šeštadienio pardavimai – per /visidarbuotojai <data>; penktadienio km ir sekmadienio „vienu metu“ pažymimi „Tikrinti“ (reikia nuotraukos).",
+        "Lentelė: data, nickas, paketai, %, dienos misija, ar patvirtinta forume, pastabos (pateikta kelis kartus, be nuotraukų, serveris neatsakė), nuotraukos (paspaudus atsidaro naršyklėje). Suvestinė pagal darbuotoją su „Kopijuoti suvestinę“, filtras „Tik su pastabomis / nepatvirtintos“, rankinis nicko ir datos patikrinimas. Rezultatai išsaugomi.",
+    } },
     { versija = "1.5.0", pavadinimas = "Respawn", pakeitimai = {
         "Nauja skiltis „Respawn“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „respawn“ (ar „/respawn“), scriptas parašo /respawn 10 (komandą galima pakeisti). Kaip ir reklamai – cooldown 1–15 min, per jį į /r parašoma, kad per greit (žinutę galima pakeisti).",
         "Reklama ir Respawn veikia atskirai: kiekvienas turi savo įjungimą, cooldown, /r atsakymą, „Siųsti dabar“ ir sąrašą, kas prašė.",
@@ -1867,6 +2384,8 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "atsakoma, kad per greit." },
     { "/rlogas",        "Pokalbių išrašas: scriptas perverčia visus puslapius pasirinktoms dienoms ir parodo viską vienoje vietoje "
                         .. "(nuo seniausios), su paieška, nicko filtru, „Kas kiek rašė“ ir kopijavimu." },
+    { "Dienos misijos", "Iš sarg.lt temos – anketos ir tavo „Patvirtinta“, kiekvienai /dstatistika <nickas> <data>: paketai -> "
+                        .. "procentai (kas 5 – 1 %, iki 10 % per dieną) ir savaitės dienos misijos patikra." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -3054,6 +3573,250 @@ end
 TURINYS.reklama = function() autoSkiltis(automatai[1]) end
 TURINYS.respawn = function() autoSkiltis(automatai[2]) end
 
+-- skiltis "Dienos misijos"
+local function msAtidaryti(url)
+    if not tostring(url):match("^https?://") then return end
+    local ok = pcall(function()
+        pcall(ffi.cdef, "void* ShellExecuteA(void*, const char*, const char*, const char*, const char*, int);")
+        ffi.load("shell32").ShellExecuteA(nil, "open", url, nil, nil, 1)
+    end)
+    if not ok then kopijavimas.kopijuoti(url, "ms_url") end
+end
+
+TURINYS.misijos = function()
+    local M = misijos
+    if skaityti(M.nuo) == "" then
+        local dabar = os.time()
+        irasyti(M.nuo, os.date(DATOS_FORMATAS, dabar - ((tonumber(os.date("%w", dabar)) + 6) % 7) * 86400))
+        irasyti(M.iki, os.date(DATOS_FORMATAS, dabar))
+    end
+    T("Dienos misijos", nil, true)
+    imgui.PushTextWrapPos(0)
+    TPilkas(string.format("Iš sarg.lt temos „Dienos misija“ paimamos anketos (nickas, misijos data, nuotraukos) ir tavo atsakymai "
+        .. "„Patvirtinta“. „Tikrinti“ kiekvienai anketai paklausia serverio %s <nickas> <data> (veikia ir atsijungusiems): "
+        .. "paketai -> procentai (kas %d paketai – 1 %%, daugiausia %d %% per dieną) ir tos dienos misija.",
+        KOMANDOS.dstatistika:match("^(/%S+)"), M.PAKETAI, M.MAX_PROC))
+    imgui.PopTextWrapPos()
+    imgui.Separator()
+
+    -- šaltinis
+    if M.siunciama then
+        TPilkas(M.busena or "Siunčiama...")
+    else
+        if spalvotasMygtukas("Parsiųsti temą##ms_par", MYGTUKAS_ZALIAS) then M.parsiusti() end
+        imgui.SameLine()
+        if imgui.Button("Įkelti iš failo##ms_fail") then M.isFailu() end
+        if imgui.IsItemHovered() then
+            imgui.SetTooltip("Jei sarg.lt nepasiekiamas: atsidaryk temos puslapį naršyklėje, Ctrl+S\n"
+                .. "ir išsaugok kaip moonloader\\config\\prekeiviai\\misijos.html (kitą puslapį - misijos2.html ir t.t.)")
+        end
+        if nust.dev then
+            imgui.SameLine()
+            if imgui.SmallButton("Sugeneruoti (Dev)##ms_dev") then M.atsitiktiniai() end
+        end
+        imgui.SameLine()
+        imgui.PushItemWidth(120)
+        slankiklisInt("misijosPuslapiu", "paskutinių puslapių", 1, 20, "%d")
+        imgui.PopItemWidth()
+    end
+    local D = M.duomenys
+    if D then
+        TPilkas(string.format("Anketų: %d   Gauta: %s   Šaltinis: %s", #(D.anketos or {}), tostring(D.gauta), tostring(D.saltinis)))
+    end
+    if M.busena and not M.siunciama then T(M.busena, SPALVA_GELTONA) end
+    imgui.Separator()
+
+    -- laikotarpis ir tikrinimas
+    imgui.PushItemWidth(100)
+    imgui.InputText("Nuo##ms_nuo", M.nuo, ffi.sizeof(M.nuo))
+    imgui.SameLine()
+    imgui.InputText("Iki##ms_iki", M.iki, ffi.sizeof(M.iki))
+    imgui.PopItemWidth()
+    local dabar = os.time()
+    local savDiena = (tonumber(os.date("%w", dabar)) + 6) % 7
+    local function nustatyti(a, b) irasyti(M.nuo, os.date(DATOS_FORMATAS, a)) irasyti(M.iki, os.date(DATOS_FORMATAS, b)) end
+    imgui.SameLine()
+    if imgui.SmallButton("Vakar##ms_v") then nustatyti(dabar - 86400, dabar - 86400) end
+    imgui.SameLine()
+    if imgui.SmallButton("Ši savaitė##ms_s") then nustatyti(dabar - savDiena * 86400, dabar) end
+    imgui.SameLine()
+    if imgui.SmallButton("Praėjusi savaitė##ms_p") then nustatyti(dabar - (savDiena + 7) * 86400, dabar - (savDiena + 1) * 86400) end
+    imgui.SameLine()
+    if imgui.SmallButton("7 d.##ms_7") then nustatyti(dabar - 6 * 86400, dabar) end
+
+    local nuoT, ikiT = skaityti(M.nuo), skaityti(M.iki)
+    local laik = M.laikotarpyje(nuoT, ikiT)
+    local netikrinta = 0
+    for _, a in ipairs(laik) do if not M.rezultatai[a.raktas] or M.rezultatai[a.raktas].klaida then netikrinta = netikrinta + 1 end end
+    if M.vyksta and uzimtas then
+        if imgui.SmallButton("Stabdyti##ms_stop") then M.stabdyti = true end
+        imgui.SameLine()
+        TPilkas(string.format("Tikrinama... %d / %d", M.vyksta.dabar, M.vyksta.viso))
+    else
+        if spalvotasMygtukas(string.format("Tikrinti (%d)##ms_tikr", netikrinta), MYGTUKAS_ZALIAS) then M.tikrinti(nuoT, ikiT) end
+        if imgui.IsItemHovered() then imgui.SetTooltip("Tikrinamos dar nepatikrintos laikotarpio anketos") end
+        imgui.SameLine()
+        if imgui.Button(string.format("Tikrinti iš naujo (%d)##ms_isn", #laik)) then M.tikrinti(nuoT, ikiT, nil, true) end
+        imgui.SameLine()
+        TPilkas(string.format("apie %d s", math.ceil(#laik * (math.max(PAUZE / 1000, 0.3) + 1.3))))
+    end
+    -- rankinis tikrinimas
+    imgui.PushItemWidth(170)
+    imgui.InputText("##ms_vn", M.vNickas, ffi.sizeof(M.vNickas))
+    imgui.PopItemWidth()
+    imgui.SameLine()
+    imgui.PushItemWidth(100)
+    imgui.InputText("##ms_vd", M.vData, ffi.sizeof(M.vData))
+    imgui.PopItemWidth()
+    imgui.SameLine()
+    if imgui.Button("Pridėti ir tikrinti##ms_vb") and not uzimtas then
+        local raktas = M.prideti(skaityti(M.vNickas), skaityti(M.vData))
+        if raktas then M.tikrinti(nil, nil, raktas) end
+    end
+    imgui.SameLine()
+    TPilkas("Vardas_Pavardė ir data (MMMM-MM-DD) – jei anketoje klaida ar jos nėra")
+    if M.klaida then
+        imgui.PushTextWrapPos(0)
+        T(M.klaida, SPALVA_RAUDONA)
+        imgui.PopTextWrapPos()
+    end
+    imgui.Separator()
+
+    if not D or #laik == 0 then
+        TPilkas(D and "Šiame laikotarpyje anketų nėra." or "Anketų dar nėra. Spausk „Parsiųsti temą“.")
+        return
+    end
+
+    -- filtrai
+    imgui.PushItemWidth(170)
+    imgui.InputText("Ieškoti nicko##ms_ies", M.paieska, ffi.sizeof(M.paieska))
+    imgui.PopItemWidth()
+    imgui.SameLine()
+    imgui.Checkbox("Tik su pastabomis / nepatvirtintos##ms_tp", M.tikPastabos)
+
+    -- eilutės
+    local paieska = skaityti(M.paieska):lower()
+    local eil, suv, suvTvarka = {}, {}, {}
+    for _, a in ipairs(laik) do
+        local r = M.rezultatai[a.raktas]
+        local x = { a = a, r = r, pastabos = {} }
+        if a.kartu and a.kartu > 1 then x.pastabos[#x.pastabos + 1] = "pateikta " .. a.kartu .. " k." end
+        if #(a.nuotraukos or {}) == 0 and not a.rankinis then x.pastabos[#x.pastabos + 1] = "be nuotraukų" end
+        if a.data > os.date(DATOS_FORMATAS) then x.pastabos[#x.pastabos + 1] = "data ateityje" end
+        if r and r.klaida then x.pastabos[#x.pastabos + 1] = r.klaida end
+        if a.vertinimas and a.vertinimas.busena == "atmesta" then x.pastabos[#x.pastabos + 1] = "atmesta" end
+        local sd = M.savaitesDiena(a.data)
+        if r and not r.klaida then
+            x.proc = M.procentai(r.paketai)
+            x.misOk, x.misTekstas = M.DIENOS[sd][2](r)
+        end
+        -- suvestinė
+        local k = a.nickas:lower()
+        local s = suv[k]
+        if not s then s = { nickas = a.nickas, anketu = 0, paketai = 0, proc = 0, ivykdyta = 0, neivykdyta = 0, tikrinti = 0 } suv[k] = s suvTvarka[#suvTvarka + 1] = s end
+        s.anketu = s.anketu + 1
+        if x.proc then
+            s.paketai, s.proc = s.paketai + (r.paketai or 0), s.proc + x.proc
+            if x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
+        end
+        local rodyti = (paieska == "" or k:find(paieska, 1, true))
+            and (not M.tikPastabos[0] or #x.pastabos > 0 or not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
+        if rodyti then eil[#eil + 1] = x end
+    end
+    table.sort(eil, function(p, q)
+        if p.a.data ~= q.a.data then return p.a.data > q.a.data end
+        return p.a.nickas:lower() < q.a.nickas:lower()
+    end)
+
+    -- suvestinė pagal darbuotoją
+    table.sort(suvTvarka, function(p, q) if p.proc ~= q.proc then return p.proc > q.proc end return p.nickas:lower() < q.nickas:lower() end)
+    if imgui.CollapsingHeader(string.format("Suvestinė pagal darbuotoją (%d)##ms_suv", #suvTvarka)) then
+        lentelesStulpeliai(6, "##ms_suvst", true)
+        TPilkas("Nickas") imgui.NextColumn() TPilkas("Anketų") imgui.NextColumn() TPilkas("Paketų") imgui.NextColumn()
+        TPilkas("% už paketus") imgui.NextColumn() TPilkas("Misijos: įvykdyta / ne / tikrinti") imgui.NextColumn() imgui.NextColumn()
+        imgui.Separator()
+        for _, s in ipairs(suvTvarka) do
+            T(s.nickas, SPALVA_AKCENTAS) imgui.NextColumn()
+            T(tostring(s.anketu)) imgui.NextColumn()
+            T(tostring(s.paketai)) imgui.NextColumn()
+            T(tostring(s.proc), s.proc > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
+            T(string.format("%d / %d / %d", s.ivykdyta, s.neivykdyta, s.tikrinti)) imgui.NextColumn()
+            imgui.NextColumn()
+        end
+        stulpeliuPabaiga()
+        if imgui.SmallButton("Kopijuoti suvestinę##ms_ks") then
+            local t = { string.format("Dienos misijos %s - %s", nuoT, ikiT) }
+            for _, s in ipairs(suvTvarka) do
+                t[#t + 1] = string.format("%s - %d %% už paketus (%d paketų), misijų įvykdyta: %d", s.nickas, s.proc, s.paketai, s.ivykdyta)
+            end
+            kopijavimas.kopijuoti(table.concat(t, "\n"), "ms_ks")
+        end
+        kopijavimas.uzuomina("ms_ks")
+        imgui.Separator()
+    end
+
+    -- lentelė
+    imgui.BeginChild("##ms_lent", imgui.ImVec2(0, 0), false)
+    lentelesStulpeliai(8, "##ms_st", true)
+    TPilkas("Data") imgui.NextColumn()
+    TPilkas("Nickas") imgui.NextColumn()
+    TPilkas("Paketai") imgui.NextColumn()
+    TPilkas("%") imgui.NextColumn()
+    TPilkas("Dienos misija") imgui.NextColumn()
+    TPilkas("Forume") imgui.NextColumn()
+    TPilkas("Pastabos") imgui.NextColumn()
+    TPilkas("Nuotraukos") imgui.NextColumn()
+    imgui.Separator()
+    for i, x in ipairs(eil) do
+        local a, r = x.a, x.r
+        local sd = M.savaitesDiena(a.data)
+        T(a.data:sub(6)) imgui.SameLine() TPilkas(M.SAVAITE[sd]:sub(1, 3))
+        if imgui.IsItemHovered() then imgui.SetTooltip(M.SAVAITE[sd] .. ": " .. M.DIENOS[sd][1] .. "\nAnketoje: „" .. tostring(a.dataTekstas) .. "“") end
+        imgui.NextColumn()
+        T(a.nickas, SPALVA_AKCENTAS)
+        if a.autorius and a.autorius:lower() ~= a.nickas:lower() and imgui.IsItemHovered() then imgui.SetTooltip("Forume parašė: " .. a.autorius) end
+        imgui.NextColumn()
+        if r and not r.klaida then
+            T(tostring(r.paketai or 0)) imgui.NextColumn()
+            T(tostring(x.proc), x.proc > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
+            if x.misOk == true then T("Įvykdyta", SPALVA_ZALIA)
+            elseif x.misOk == false then T("Neįvykdyta", SPALVA_RAUDONA)
+            else T("Tikrinti", SPALVA_GELTONA) end
+            if imgui.IsItemHovered() then imgui.SetTooltip(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)) end
+        else
+            TPilkas(r and "klaida" or "–") imgui.NextColumn()
+            TPilkas("–") imgui.NextColumn()
+            if not uzimtas and imgui.SmallButton("Tikrinti##ms_t1" .. i) then M.tikrinti(nil, nil, a.raktas) end
+        end
+        imgui.NextColumn()
+        local v = a.vertinimas
+        if v then
+            T(v.busena == "patvirtinta" and "Patvirtinta" or "Atmesta", v.busena == "patvirtinta" and SPALVA_ZALIA or SPALVA_RAUDONA)
+            if imgui.IsItemHovered() then imgui.SetTooltip(string.format("%s, %s:\n%s", tostring(v.kas), tostring(v.kada):gsub("T", " "):gsub("Z", ""), tostring(v.tekstas))) end
+        else
+            TPilkas(a.rankinis and "ranka" or "–")
+        end
+        imgui.NextColumn()
+        if #x.pastabos > 0 then T(table.concat(x.pastabos, ", "), SPALVA_GELTONA) else TPilkas("") end
+        imgui.NextColumn()
+        for j, u in ipairs(a.nuotraukos or {}) do
+            if j > 1 then imgui.SameLine() end
+            if u:match("^https?://") then
+                if imgui.SmallButton(j .. "##ms_n" .. i .. "_" .. j) then msAtidaryti(u) end
+                if imgui.IsItemHovered() then imgui.SetTooltip(u .. "\nSpausk – atidaryti naršyklėje, dešinys – kopijuoti") end
+                if imgui.IsItemClicked(1) then kopijavimas.kopijuoti(u, "ms_n" .. i .. "_" .. j) end
+            else
+                TPilkas(j .. "?")
+                if imgui.IsItemHovered() then imgui.SetTooltip(u .. "\n(adresas nežinomas - įkelta iš išsaugoto failo)") end
+            end
+        end
+        imgui.NextColumn()
+    end
+    stulpeliuPabaiga()
+    if #eil == 0 then TPilkas("Nieko nerasta.") end
+    imgui.EndChild()
+end
+
 TURINYS.pakeitimai = function()
     T("Pakeitimai", nil, true)
     TPilkas("Dabartinė versija: v" .. tostring(thisScript().version) .. ". Naujausi pakeitimai viršuje.")
@@ -3355,6 +4118,11 @@ function main()
     -- paskutinis pliusų skaičiavimas (kad nereiktų skaičiuoti iš naujo)
     local pl = skaitytiJson(FAILAI.pliusai)
     if pl and type(pl.datos) == "table" and type(pl.darbuotojai) == "table" then pliusai.duomenys = pl end
+    local ms = skaitytiJson(FAILAI.misijos)
+    if ms then
+        if type(ms.duomenys) == "table" and type(ms.duomenys.anketos) == "table" then misijos.duomenys = ms.duomenys end
+        if type(ms.rezultatai) == "table" then misijos.rezultatai = ms.rezultatai end
+    end
     local dzi = skaitytiJson(FAILAI.dzinutes)
     if dzi then dzinutes.istorija = dzi end
     local rl = skaitytiJson(FAILAI.rlogas)

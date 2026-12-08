@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.0 – Dienos misijos
+- Nauja skiltis „Dienos misijos“ (Prekeiviai): parsiunčia paskutinius sarg.lt temos „Dienos misija“ puslapius (arba įkelia Ctrl+S išsaugotus misijos*.html) ir iš kiekvienos anketos paima nicką, misijos datą (supranta 2026.12.05, 12 05, 12.06 ir pan.) ir nuotraukų nuorodas. Iš tavo atsakymų „Patvirtinta.“ su citatomis matosi, kurios anketos jau patvirtintos.
+- „Tikrinti“ kiekvienai pasirinkto laikotarpio anketai paklausia serverio /dstatistika <nickas> <data> (veikia ir atsijungusiems): paketai -> procentai (kas 5 paketai – 1 %, daugiausia 10 % per dieną) ir tos dienos misija – katanos, pelnas, minutės su uniforma tikrinamos automatiškai, trečiadienio iškvietimai ir šeštadienio pardavimai – per /visidarbuotojai <data>; penktadienio km ir sekmadienio „vienu metu“ pažymimi „Tikrinti“ (reikia nuotraukos).
+- Lentelė: data, nickas, paketai, %, dienos misija, ar patvirtinta forume, pastabos (pateikta kelis kartus, be nuotraukų, serveris neatsakė), nuotraukos (paspaudus atsidaro naršyklėje). Suvestinė pagal darbuotoją su „Kopijuoti suvestinę“, filtras „Tik su pastabomis / nepatvirtintos“, rankinis nicko ir datos patikrinimas. Rezultatai išsaugomi.
+
 ## 1.5.0 – Respawn
 - Nauja skiltis „Respawn“ (grupė „Direktorius“): kai kas nors į darbo raciją parašo „respawn“ (ar „/respawn“), scriptas parašo /respawn 10 (komandą galima pakeisti). Kaip ir reklamai – cooldown 1–15 min, per jį į /r parašoma, kad per greit (žinutę galima pakeisti).
 - Reklama ir Respawn veikia atskirai: kiekvienas turi savo įjungimą, cooldown, /r atsakymą, „Siųsti dabar“ ir sąrašą, kas prašė.

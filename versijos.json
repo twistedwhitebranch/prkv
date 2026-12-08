@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.6.0",
+   "failas": "versijos/prekeiviai160.lua",
+   "pastaba": "Dienos misijos"
+  },
+  {
    "versija": "1.5.0",
    "failas": "versijos/prekeiviai150.lua",
    "pastaba": "Respawn"

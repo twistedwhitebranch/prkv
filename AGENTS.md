@@ -29,6 +29,10 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   įvedimas; `/dzinute2` dar rango pasirinkimas), **/rlogas** (kiekvienai dienai `/rlogas <data>`, verčia puslapius;
   paskutinis puslapis – mygtukas „Atgal“ vietoj „Toliau“), **Reklama** ir **Respawn** (`automatai` modulis:
   racijoje parašius raktinį žodį – komanda, cooldown 1–15 min, per cooldown atsakymas į `/r` ne dažniau nei kas 20 s).
+- **Dienos misijos** (Prekeiviai): anketos iš sarg.lt temos (`<article>` -> `commentContent`, citatos `<blockquote>`
+  išmetamos; atsakymai „Patvirtinta“ cituoja anketą per `data-ipsquote-contentcommentid`), tada `/dstatistika <nickas>
+  <MMMM-MM-DD>` (veikia ir atsijungusiems): „Prekeivių: Paketai: N 0“ (pirmas skaičius – tos dienos), kas 5 paketai –
+  1 %, daugiausia 10 % per dieną. Savaitės misijos – `misijos.DIENOS`.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 
