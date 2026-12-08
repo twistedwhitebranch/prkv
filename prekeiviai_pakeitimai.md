@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.9.0 – Dienos misijos pliusuose
+- Pliusai: naujas stulpelis „+ misijos“ – iš „Dienos misijų“ skilties patikrintų anketų procentai (už paketus ir įvykdytą dienos misiją) tame pačiame laikotarpyje, pridedami prie „Pliusų“. Išskleidus darbuotoją – kiekvienai dienai atskirai; „Kopijuoti pliusus“ irgi juos rašo. Forume atmestos anketos neskaičiuojamos.
+
 ## 1.8.3 – Pardavimų puslapių pataisymas
 - Dienos misijos: pataisytas /pardavimai <nickas> puslapių vertimas – „Toliau“ siunčiamas taip pat kaip /visipardavimai (sąrašo eilutė 0), su ta pačia pauze. Jei kito puslapio vis tiek negaunama, užuominoje parašyta kodėl; puslapiai rašomi į žurnalą.
 - Savaitgalio misijos, kurios liko „Tikrinti“ dėl nepavykusio vertimo, automatiškai patikrinamos iš naujo.

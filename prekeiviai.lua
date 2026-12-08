@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.8.3")
+script_version("1.9.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1765,6 +1765,20 @@ function misijos.nebaigta(r)
     return not r or r.klaida ~= nil or r.pardPilna == false
 end
 
+-- Pliusams: [nickas:lower() .. "|" .. data] = { proc, pak, mis } patikrintoms (ne atmestoms forume) anketoms
+function misijos.procentuZemelapis()
+    local z = {}
+    for _, a in ipairs((misijos.duomenys or {}).anketos or {}) do
+        local r = misijos.rezultatai[a.raktas]
+        if a.data and r and not r.klaida and not (a.vertinimas and a.vertinimas.busena == "atmesta") then
+            local ok = misijos.DIENOS[misijos.savaitesDiena(a.data)][2](r)
+            local pak, mis = misijos.procentai(r.paketai), ok == true and misijos.MISIJA_PROC or 0
+            z[a.nickas:lower() .. "|" .. a.data] = { proc = pak + mis, pak = pak, mis = mis }
+        end
+    end
+    return z
+end
+
 function misijos.savaitesDiena(data)
     local t = datosLaikas(data or "")
     return t and tonumber(os.date("%w", t)) or nil
@@ -2532,6 +2546,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.9.0", pavadinimas = "Dienos misijos pliusuose", pakeitimai = {
+        "Pliusai: naujas stulpelis „+ misijos“ – iš „Dienos misijų“ skilties patikrintų anketų procentai (už paketus ir įvykdytą dienos misiją) tame pačiame laikotarpyje, pridedami prie „Pliusų“. Išskleidus darbuotoją – kiekvienai dienai atskirai; „Kopijuoti pliusus“ irgi juos rašo. Forume atmestos anketos neskaičiuojamos.",
+    } },
     { versija = "1.8.3", pavadinimas = "Pardavimų puslapių pataisymas", pakeitimai = {
         "Dienos misijos: pataisytas /pardavimai <nickas> puslapių vertimas – „Toliau“ siunčiamas taip pat kaip /visipardavimai (sąrašo eilutė 0), su ta pačia pauze. Jei kito puslapio vis tiek negaunama, užuominoje parašyta kodėl; puslapiai rašomi į žurnalą.",
         "Savaitgalio misijos, kurios liko „Tikrinti“ dėl nepavykusio vertimo, automatiškai patikrinamos iš naujo.",
@@ -2676,7 +2693,7 @@ KONST.PAGRINDINIO_SKILTYS = {
     { "Pardavimai",     "Visų prekeivių pardavimai per 7 dienas (/visipardavimai), pažymėti tie, kurių kaina neatitinka "
                         .. "kainoraščio. Vielos už 20.000€ (bendradarbiui) ir paketai nežymimi." },
     { "Pliusai",        "Kiekvienai laikotarpio dienai /visidarbuotojai <data>: pliusai už iškvietimus (kas 2), pardavimus "
-                        .. "(kas 3) ir minutes su darbine uniforma (kas 100, tik tą dieną surinkus 2 iškv. arba 3 pard.)." },
+                        .. "(kas 3) ir minutes su darbine uniforma (kas 100, tik tą dieną surinkus 2 iškv. arba 3 pard.), plius dienos misijų procentai." },
     { "/dzinute",       "Direktoriaus žinutė: nuskaitoma su spalvų kodais, galima pataisyti bet kurią eilutę (net vieną žodį), "
                         .. "kopijuoti ir įklijuoti viską – scriptas pats paspaudžia Redaguoti ir įveda pakeistas eilutes." },
     { "/dzinute2",      "Tas pats antrai žinutei, plius rango, nuo kurio leidžiama žiūrėti, pasirinkimas." },
@@ -3208,11 +3225,19 @@ TURINYS.pliusai = function()
     local datos = R.datos
 
     -- suvestinė
-    local eil, viso = {}, { pi = 0, pp = 0, pm = 0, is = 0, iskv = 0, pard = 0, uniforma = 0 }
+    local msZ = misijos.procentuZemelapis()
+    local eil, viso = {}, { pi = 0, pp = 0, pm = 0, ms = 0, is = 0, iskv = 0, pard = 0, uniforma = 0 }
     local paieska = skaityti(P.paieska):lower()
     for _, x in ipairs(R.darbuotojai) do
         local s = P.sumos(x, datos)
-        for _, k in ipairs({ "pi", "pp", "pm", "is", "iskv", "pard", "uniforma" }) do viso[k] = viso[k] + s[k] end
+        -- dienos misijos (paketai + misija) iš „Dienos misijų“ skilties
+        s.ms = 0
+        for _, data in ipairs(datos) do
+            local m = msZ[x.nickas:lower() .. "|" .. data]
+            if m then s.ms = s.ms + m.proc end
+        end
+        s.is = s.is + s.ms
+        for _, k in ipairs({ "pi", "pp", "pm", "ms", "is", "iskv", "pard", "uniforma" }) do viso[k] = viso[k] + s[k] end
         if paieska == "" or x.nickas:lower():find(paieska, 1, true) then eil[#eil + 1] = { x = x, s = s } end
     end
     table.sort(eil, function(a, b)
@@ -3236,8 +3261,8 @@ TURINYS.pliusai = function()
     if imgui.SmallButton("Kopijuoti pliusus##pl_kop") then
         local t = { string.format("Pliusai %s%s", datos[1], #datos > 1 and (" - " .. datos[#datos]) or "") }
         for _, e in ipairs(eil) do
-            t[#t + 1] = string.format("%s - %d (iškvietimai %d -> %d, pardavimai %d -> %d, minutės su uniforma %d -> %d)",
-                e.x.nickas, e.s.is, e.s.iskv, e.s.pi, e.s.pard, e.s.pp, e.s.uniforma, e.s.pm)
+            t[#t + 1] = string.format("%s - %d (iškvietimai %d -> %d, pardavimai %d -> %d, minutės su uniforma %d -> %d, dienos misijos %d)",
+                e.x.nickas, e.s.is, e.s.iskv, e.s.pi, e.s.pard, e.s.pp, e.s.uniforma, e.s.pm, e.s.ms)
         end
         kopijavimas.kopijuoti(table.concat(t, "\n"), "pl_kop")
     end
@@ -3247,9 +3272,9 @@ TURINYS.pliusai = function()
     local apacia = imgui.GetTextLineHeightWithSpacing() + 12
     imgui.BeginChild("##pl_lentele", imgui.ImVec2(0, -apacia), false)
     local function stulpeliai(id)
-        lentelesStulpeliai(8, id, true)
+        lentelesStulpeliai(9, id, true)
         imgui.SetColumnWidth(0, imgui.CalcTextSize("Vardas_Pavardenis_XXX").x + 30)
-        for k = 1, 6 do imgui.SetColumnWidth(k, imgui.CalcTextSize(k == 3 and "Min. su unif." or "+ pardavimai").x + 24) end
+        for k = 1, 7 do imgui.SetColumnWidth(k, imgui.CalcTextSize(k == 3 and "Min. su unif." or "+ pardavimai").x + 24) end
     end
     stulpeliai("##pl_st")
     TPilkas("Nickas") imgui.NextColumn()
@@ -3259,6 +3284,9 @@ TURINYS.pliusai = function()
     TPilkas("+ iškvietimai") imgui.NextColumn()
     TPilkas("+ pardavimai") imgui.NextColumn()
     TPilkas("+ minutės") imgui.NextColumn()
+    TPilkas("+ misijos")
+    if imgui.IsItemHovered() then uzuomina("Iš „Dienos misijų“ skilties: patikrintų (ir neatmestų) anketų procentai –\nuž paketus ir įvykdytą dienos misiją. Atsinaujina, kai ten patikrinama.") end
+    imgui.NextColumn()
     TPilkas("Pliusų") imgui.NextColumn()
     imgui.Separator()
     local function sk(v, spalva)
@@ -3274,7 +3302,7 @@ TURINYS.pliusai = function()
         if imgui.IsItemHovered() then uzuomina(isskl and "Paslėpti dienas" or "Rodyti dienas") end
         imgui.NextColumn()
         sk(s.iskv) sk(s.pard) sk(s.uniforma)
-        sk(s.pi, SPALVA_ZALIA) sk(s.pp, SPALVA_ZALIA) sk(s.pm, SPALVA_ZALIA)
+        sk(s.pi, SPALVA_ZALIA) sk(s.pp, SPALVA_ZALIA) sk(s.pm, SPALVA_ZALIA) sk(s.ms, SPALVA_ZALIA)
         T(tostring(s.is), s.is > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
         if isskl then
             for _, data in ipairs(datos) do
@@ -3282,7 +3310,7 @@ TURINYS.pliusai = function()
                 TPilkas("    " .. data) imgui.NextColumn()
                 if not d then
                     TPilkas(R.neatsake and R.neatsake[data] and "negautas atsakymas" or "nėra sąraše") imgui.NextColumn()
-                    for _ = 1, 6 do imgui.NextColumn() end
+                    for _ = 1, 7 do imgui.NextColumn() end
                 else
                     local pi, pp, pm, tinka = P.dienos(d)
                     TPilkas(tostring(d.iskv)) imgui.NextColumn()
@@ -3301,7 +3329,11 @@ TURINYS.pliusai = function()
                         uzuomina(string.format("Tą dieną mažiau nei %d iškvietimai ir mažiau nei %d pardavimai", P.ISKV, P.PARD))
                     end
                     imgui.NextColumn()
-                    TPilkas(tostring(pi + pp + pm)) imgui.NextColumn()
+                    local m = msZ[x.nickas:lower() .. "|" .. data]
+                    TPilkas(m and m.proc > 0 and ("+" .. m.proc) or "0")
+                    if m and imgui.IsItemHovered() then uzuomina(string.format("Paketai: %d %%, dienos misija: %d %%", m.pak, m.mis)) end
+                    imgui.NextColumn()
+                    TPilkas(tostring(pi + pp + pm + (m and m.proc or 0))) imgui.NextColumn()
                 end
             end
         end
@@ -3314,7 +3346,7 @@ TURINYS.pliusai = function()
     stulpeliai("##pl_suv")
     T("Iš viso", SPALVA_GELTONA) imgui.NextColumn()
     sk(viso.iskv) sk(viso.pard) sk(viso.uniforma)
-    sk(viso.pi, SPALVA_ZALIA) sk(viso.pp, SPALVA_ZALIA) sk(viso.pm, SPALVA_ZALIA)
+    sk(viso.pi, SPALVA_ZALIA) sk(viso.pp, SPALVA_ZALIA) sk(viso.pm, SPALVA_ZALIA) sk(viso.ms, SPALVA_ZALIA)
     T(tostring(viso.is), SPALVA_ZALIA) imgui.NextColumn()
     stulpeliuPabaiga()
 end

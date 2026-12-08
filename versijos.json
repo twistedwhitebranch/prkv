@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.9.0",
+   "failas": "versijos/prekeiviai190.lua",
+   "pastaba": "Dienos misijos pliusuose"
+  },
+  {
    "versija": "1.8.3",
    "failas": "versijos/prekeiviai183.lua",
    "pastaba": "Pardavimų puslapių pataisymas"
