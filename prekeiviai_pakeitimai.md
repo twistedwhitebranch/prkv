@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.3 – Dienos misijų derinimas
+- Dienos misijos: jei serveris į /dstatistika neatsako langu, pastabose parodoma, ką jis tuo metu parašė chate (pvz. klaida ar komandos sintaksė); užvedus pelę – visa pastaba, išsiųsta komanda ir netikėto lango tekstas. Tas pats rašoma į žurnalą.
+- Dienos misijos: nuotraukos randamos ir tada, kai jos įkeliamos vėliau (data-src) ar įkeltos tiesiai į sarg.lt.
+
 ## 1.6.2 – Dienos misijų pataisymas
 - Dienos misijos: pataisyta „anketų nerasta“ parsiunčiant temą – svečiui (taip puslapį gauna scriptas) sarg.lt įrašų tekstą žymi kitaip nei prisijungusiam, todėl įrašo tekstas dabar ieškomas keliais būdais, o neradus – imamas visas įrašas.
 - Derinime dar rodomas HTML prieš pirmą „Vardas_Pavardė“.

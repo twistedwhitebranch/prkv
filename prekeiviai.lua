@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.2")
+script_version("1.6.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1421,6 +1421,11 @@ function sampev.onServerMessage(spalva, tekstas)
     if derinimas.aktyvus() then
         derinimas.rasyti(string.format("CHAT 0x%08X | %s", (tonumber(spalva) or 0) % 0x100000000, tostring(tekstas)), true)
     end
+    -- kol laukiama scripto komandos atsakymo langu - įsimenam ir chato eilutes (jei serveris atsako chate)
+    if dzinutes.chatas and #dzinutes.chatas < 6 then
+        local pavyko, u = pcall(u8, nuimtiSpalvas(tekstas))
+        dzinutes.chatas[#dzinutes.chatas + 1] = apkarpyti(pavyko and u or nuimtiSpalvas(tekstas))
+    end
     -- scripto komandai serveris atsakė "Tokios komandos nėra" = nėra prieigos
     if prieiga.komanda and localClock() - prieiga.laikas < 3
             and nuimtiSpalvas(tekstas):find(KONST.TOKIOS_KOMANDOS_NERA, 1, true) then
@@ -1805,6 +1810,17 @@ local function msAnketa(html, autorius, irasyta)
     for src in html:gmatch('<img[^>]-src="(https?://[^"]+)"') do
         if (src:find("imgur", 1, true)) and not matyta[src] then matyta[src] = true a.nuotraukos[#a.nuotraukos + 1] = src end
     end
+    -- vėliau įkeliami paveiksliukai (data-src) - ir ne imgur, jei tai įkeltas failas
+    for src in html:gmatch('<img[^>]-data%-src="(https?://[^"]+)"') do
+        src = src:gsub("&amp;", "&")
+        if not matyta[src] and (src:find("imgur", 1, true) or src:find("/uploads/", 1, true)) then
+            matyta[src] = true
+            a.nuotraukos[#a.nuotraukos + 1] = src
+        end
+    end
+    for src in html:gmatch('<img[^>]-src="(https?://[^"]+/uploads/[^"]+)"') do
+        if (src:find("imgur", 1, true)) and not matyta[src] then matyta[src] = true a.nuotraukos[#a.nuotraukos + 1] = src end
+    end
     return a
 end
 
@@ -2123,19 +2139,31 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
                 eiga.tekstas = string.format("Dienos misijos: /dstatistika %s %s", a.nickas, a.data)
                 dzinutes.laukiama = { eile = {} }
                 prieiga.pauze()
-                siusti(string.format(KOMANDOS.dstatistika, a.nickas, a.data))
+                local komanda = string.format(KOMANDOS.dstatistika, a.nickas, a.data)
+                dzinutes.chatas = {}
+                siusti(komanda)
                 local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+                local chatas = dzinutes.chatas
+                dzinutes.chatas = nil
                 if prieiga.klaida then
                     dzinutes.laukiama = nil
                     return "Neturi prieigos prie " .. (KOMANDOS.dstatistika:match("^(/%S+)")) .. "."
                 end
                 local r
                 if not d then
-                    r = { klaida = "serveris neatsakė (gal neteisingas nickas?)" }
+                    local ats = {}
+                    for _, c in ipairs(chatas) do if c ~= "" then ats[#ats + 1] = c end end
+                    r = { klaida = #ats > 0 and ("serveris chate: „" .. table.concat(ats, " | ") .. "“")
+                        or "serveris neatsakė nei langu, nei chate" }
                 else
                     r = M.statistika(d.tekstas) or { klaida = "netikėtas serverio langas: " .. tostring(d.antraste) }
+                    if not M.statistika(d.tekstas) then
+                        r.langas = apkarpyti((nuimtiSpalvas(dzU8(d.tekstas)):gsub("%s+", " "))):sub(1, 300)
+                    end
                     dzUzdaryti(d)
                 end
+                r.komanda = komanda
+                derinimas.rasyti(string.format("misijos: %s -> %s", komanda, r.klaida or ("paketai " .. tostring(r.paketai))))
                 dzinutes.laukiama = nil
                 local dv = darbuotojai[a.data] and darbuotojai[a.data][a.nickas:lower()]
                 -- nėra sąraše (pvz. jau išėjo iš darbo) - paliekam nežinomą, kad nebūtų „neįvykdyta“ be pagrindo
@@ -2146,7 +2174,7 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
             end
             return nil
         end)
-        dzinutes.laukiama, rinkimas.darbuotojai = nil, nil
+        dzinutes.laukiama, rinkimas.darbuotojai, dzinutes.chatas = nil, nil, nil
         if not pavyko then kl = "Klaida: " .. tostring(kl) end
         msIssaugoti()
         M.vyksta, M.klaida = nil, kl
@@ -2352,6 +2380,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.3", pavadinimas = "Dienos misijų derinimas", pakeitimai = {
+        "Dienos misijos: jei serveris į /dstatistika neatsako langu, pastabose parodoma, ką jis tuo metu parašė chate (pvz. klaida ar komandos sintaksė); užvedus pelę – visa pastaba, išsiųsta komanda ir netikėto lango tekstas. Tas pats rašoma į žurnalą.",
+        "Dienos misijos: nuotraukos randamos ir tada, kai jos įkeliamos vėliau (data-src) ar įkeltos tiesiai į sarg.lt.",
+    } },
     { versija = "1.6.2", pavadinimas = "Dienos misijų pataisymas", pakeitimai = {
         "Dienos misijos: pataisyta „anketų nerasta“ parsiunčiant temą – svečiui (taip puslapį gauna scriptas) sarg.lt įrašų tekstą žymi kitaip nei prisijungusiam, todėl įrašo tekstas dabar ieškomas keliais būdais, o neradus – imamas visas įrašas.",
         "Derinime dar rodomas HTML prieš pirmą „Vardas_Pavardė“.",
@@ -3890,7 +3922,20 @@ TURINYS.misijos = function()
             TPilkas(a.rankinis and "ranka" or "–")
         end
         imgui.NextColumn()
-        if #x.pastabos > 0 then T(table.concat(x.pastabos, ", "), SPALVA_GELTONA) else TPilkas("") end
+        if #x.pastabos > 0 then
+            T(table.concat(x.pastabos, ", "), SPALVA_GELTONA)
+            if imgui.IsItemHovered() then
+                imgui.BeginTooltip()
+                imgui.PushTextWrapPos(600)
+                T(table.concat(x.pastabos, "\n"))
+                if r and r.komanda then TPilkas("Siųsta: " .. r.komanda) end
+                if r and r.langas then TPilkas("Langas: " .. r.langas) end
+                imgui.PopTextWrapPos()
+                imgui.EndTooltip()
+            end
+        else
+            TPilkas("")
+        end
         imgui.NextColumn()
         for j, u in ipairs(a.nuotraukos or {}) do
             if j > 1 then imgui.SameLine() end
