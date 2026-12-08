@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.10.1 – Nepildytos dienos
+- Dienos misijos: kai darbuotojas tos dienos anketos nepildė, prie misijos rodomas pilkas „–“ (ne „Neįvykdyta“), o suvestinėje ta diena neįeina į „įvykdyta / ne / tikrinti“. Paketai skaičiuojami kaip ir anksčiau.
+
 ## 1.10.0 – Visų darbuotojų paketai
 - Dienos misijos: skaičiuojami visų darbuotojų paketai, ne tik užpildžiusių anketą. Kiekvienai praėjusiai laikotarpio dienai paimamas /visidarbuotojai <data> sąrašas ir kiekvienam darbuotojui be anketos – /dstatistika (tą dieną visai nežaidusiems serveris neklausiamas, paketai 0). Lentelėje jie rodomi su „Neįvykdyta“ prie misijos ir „Nepildyta“ prie forumo, procentai – tik už paketus.
 - Nepildžiusiųjų paketų procentai įeina ir į Pliusų „+ misijos“ stulpelį bei suvestinę pagal darbuotoją (anketų skaičius – tik tikros anketos). Vėliau pateikus anketą ji patikrinama atskirai.

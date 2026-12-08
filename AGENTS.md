@@ -35,7 +35,7 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   1 %, daugiausia 10 % per dieną; įvykdyta savaitės dienos misija – +1 % (`misijos.DIENOS`, `MISIJA_PROC`).
   Šiandienos datos netikrinamos – serveris statistiką įkelia tik po 23:59.
   Paketai skaičiuojami ir darbuotojams be anketos (`misijos.nepildziusieji`, raktas `n:<nickas>|<data>`, darbuotojai iš
-  `/visidarbuotojai <data>`); jų misija – neįvykdyta, forume – „Nepildyta“.
+  `/visidarbuotojai <data>`); jų misija nevertinama („–“, į suvestinės misijų skaičius neįeina), forume – „Nepildyta“.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 

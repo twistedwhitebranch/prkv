@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.10.1",
+   "failas": "versijos/prekeiviai1101.lua",
+   "pastaba": "Nepildytos dienos"
+  },
+  {
    "versija": "1.10.0",
    "failas": "versijos/prekeiviai1100.lua",
    "pastaba": "Visų darbuotojų paketai"

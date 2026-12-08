@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.10.0")
+script_version("1.10.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2614,6 +2614,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.10.1", pavadinimas = "Nepildytos dienos", pakeitimai = {
+        "Dienos misijos: kai darbuotojas tos dienos anketos nepildė, prie misijos rodomas pilkas „–“ (ne „Neįvykdyta“), o suvestinėje ta diena neįeina į „įvykdyta / ne / tikrinti“. Paketai skaičiuojami kaip ir anksčiau.",
+    } },
     { versija = "1.10.0", pavadinimas = "Visų darbuotojų paketai", pakeitimai = {
         "Dienos misijos: skaičiuojami visų darbuotojų paketai, ne tik užpildžiusių anketą. Kiekvienai praėjusiai laikotarpio dienai paimamas /visidarbuotojai <data> sąrašas ir kiekvienam darbuotojui be anketos – /dstatistika (tą dieną visai nežaidusiems serveris neklausiamas, paketai 0). Lentelėje jie rodomi su „Neįvykdyta“ prie misijos ir „Nepildyta“ prie forumo, procentai – tik už paketus.",
         "Nepildžiusiųjų paketų procentai įeina ir į Pliusų „+ misijos“ stulpelį bei suvestinę pagal darbuotoją (anketų skaičius – tik tikros anketos). Vėliau pateikus anketą ji patikrinama atskirai.",
@@ -4356,7 +4359,9 @@ TURINYS.misijos = function()
         local sd = M.savaitesDiena(a.data)
         if r and not r.klaida and a.nepildyta then
             -- anketos nėra: paketai skaičiuojami, misija - ne
-            x.misOk, x.misTekstas = false, r.nezaide and "Anketa nepildyta (tą dieną nežaidė)" or "Anketa nepildyta"
+            -- misija visai nevertinama (nei „įvykdyta“, nei „ne“)
+            x.nevertinama, x.misTekstas = true, r.nezaide and "Anketa nepildyta (tą dieną nežaidė) – misija neskaičiuojama"
+                or "Anketa nepildyta – misija neskaičiuojama, tik paketai"
             x.procPak, x.procMis = M.procentai(r.paketai), 0
             x.proc = x.procPak
         elseif r and not r.klaida then
@@ -4372,7 +4377,8 @@ TURINYS.misijos = function()
         if x.proc then
             s.paketai, s.proc = s.paketai + (r.paketai or 0), s.proc + x.proc
             s.procPak, s.procMis = s.procPak + x.procPak, s.procMis + x.procMis
-            if x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
+            if x.nevertinama then -- nepildyta diena: į misijų skaičius neįeina
+            elseif x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
         end
         local rodyti = not M.tikPastabos[0] or (#x.pastabos > 0 and not siandienos)
             or (not a.nepildyta and not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
@@ -4448,10 +4454,13 @@ TURINYS.misijos = function()
         imgui.NextColumn()
         if r and not r.klaida then
             T(tostring(r.paketai or 0)) imgui.NextColumn()
-            if x.misOk == true then T("Įvykdyta", SPALVA_ZALIA)
+            if x.nevertinama then TPilkas("–")
+            elseif x.misOk == true then T("Įvykdyta", SPALVA_ZALIA)
             elseif x.misOk == false then T("Neįvykdyta", SPALVA_RAUDONA)
             else T("Tikrinti", SPALVA_GELTONA) end
-            if imgui.IsItemHovered() then
+            if x.nevertinama and imgui.IsItemHovered() then
+                uzuomina(tostring(x.misTekstas))
+            elseif imgui.IsItemHovered() then
                 uzuomina(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)
                     .. (x.misOk == nil and "\n(+1 % pridedamas tik kai įvykdyta automatiškai patikrinama)" or ""))
             end
