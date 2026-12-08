@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.1",
+   "failas": "versijos/prekeiviai171.lua",
+   "pastaba": "Dienos misijų lentelė"
+  },
+  {
    "versija": "1.7.0",
    "failas": "versijos/prekeiviai170.lua",
    "pastaba": "Nuotraukos meniu"

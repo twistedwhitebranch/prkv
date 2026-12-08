@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.0")
+script_version("1.7.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2385,6 +2385,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.1", pavadinimas = "Dienos misijų lentelė", pakeitimai = {
+        "Dienos misijos: pastabų stulpelio plotis – pagal ilgiausią rodomą pastabą (daugiausia 40 % lango), likusi vieta atitenka nuotraukų mygtukams, kad jie nebūtų nukirpti.",
+    } },
     { versija = "1.7.0", pavadinimas = "Nuotraukos meniu", pakeitimai = {
         "Dienos misijos: nuotraukos atsidaro pačiame meniu – paspaudus nuotraukos mygtuką atsidaro atskiras langas „Nuotrauka“, nuotrauka parsiunčiama (config\\prekeiviai\\nuotraukos) ir rodoma pritaikyta prie lango dydžio. Tarp tos anketos nuotraukų – mygtukai < > arba rodyklės, dar „Atidaryti naršyklėje“ ir „Kopijuoti nuorodą“.",
         "Nuotraukos mygtukas: kairys – peržiūra meniu, dešinys – kopijuoti nuorodą, vidurinis – naršyklėje. Kartą parsiųstos nuotraukos vėl nebesiunčiamos.",
@@ -4121,9 +4124,13 @@ TURINYS.misijos = function()
         -- pločiai pagal tekstą (kad nepriklausytų nuo šrifto dydžio): skaičių stulpeliai siauri
         local function w(t) return math.floor(imgui.CalcTextSize(t).x) + 18 end
         local ploc = { w("12-08 Ant"), w("Vardas_Pavardenis_X"), w("Paketai"), w("Dienos misija"), w("11 %"), w("Patvirtinta") }
-        local suma = 0
-        for k, w in ipairs(ploc) do imgui.SetColumnWidth(k - 1, w) suma = suma + w end
-        imgui.SetColumnWidth(6, math.max(200, plotis - suma - w("1  2  3")))
+        -- pastabų stulpelis - pagal ilgiausią pastabą (bet ne platesnis nei 40 % lango), likusi vieta - nuotraukoms
+        local pastW = w("Pastabos")
+        for _, x in ipairs(eil) do
+            for _, pst in ipairs(x.pastabos) do pastW = math.max(pastW, w(pst[1])) end
+        end
+        ploc[7] = math.min(pastW, math.floor(plotis * 0.4))
+        for k, pw in ipairs(ploc) do imgui.SetColumnWidth(k - 1, pw) end
     end
     TPilkas("Data") imgui.NextColumn()
     TPilkas("Nickas") imgui.NextColumn()

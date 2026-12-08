@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.1 – Dienos misijų lentelė
+- Dienos misijos: pastabų stulpelio plotis – pagal ilgiausią rodomą pastabą (daugiausia 40 % lango), likusi vieta atitenka nuotraukų mygtukams, kad jie nebūtų nukirpti.
+
 ## 1.7.0 – Nuotraukos meniu
 - Dienos misijos: nuotraukos atsidaro pačiame meniu – paspaudus nuotraukos mygtuką atsidaro atskiras langas „Nuotrauka“, nuotrauka parsiunčiama (config\prekeiviai\nuotraukos) ir rodoma pritaikyta prie lango dydžio. Tarp tos anketos nuotraukų – mygtukai < > arba rodyklės, dar „Atidaryti naršyklėje“ ir „Kopijuoti nuorodą“.
 - Nuotraukos mygtukas: kairys – peržiūra meniu, dešinys – kopijuoti nuorodą, vidurinis – naršyklėje. Kartą parsiųstos nuotraukos vėl nebesiunčiamos.
