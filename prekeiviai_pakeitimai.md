@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.8 – Viskas fone
+- /dzinute, /dzinute2 ir /rlogas irgi vyksta fone: meniu nebeperjungiamas į „Statusą“. /dzinute skiltyje kol vyksta nuskaitymas ar išsaugojimas – „Vykdoma: ...“ su eiga, /rlogas – puslapių skaičius ir „Stabdyti“.
+
 ## 1.6.7 – Rinkimas fone
 - Pliusai ir Dienos misijos: paspaudus „Skaičiuoti“ / „Tikrinti“ meniu nebeperjungiamas į „Statusą“ – rinkimas vyksta fone, eiga ir „Stabdyti“ matosi pačioje skiltyje (įrašai į Statusą vis tiek rašomi).
 

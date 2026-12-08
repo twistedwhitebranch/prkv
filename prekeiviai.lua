@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.7")
+script_version("1.6.8")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -972,7 +972,7 @@ end
 local function dzVeiksmas(Z, pavadinimas, f)
     if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
     uzimtas, Z.klaida = true, nil
-    pradetiEiga(pavadinimas, 1, true)
+    pradetiEiga(pavadinimas, 1, false)   -- vyksta fone, meniu lieka toje pačioje skiltyje
     dzinutes.laukiama = { eile = {} }
     lua_thread.create(function()
         local pavyko, kl = pcall(f)
@@ -2385,6 +2385,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.8", pavadinimas = "Viskas fone", pakeitimai = {
+        "/dzinute, /dzinute2 ir /rlogas irgi vyksta fone: meniu nebeperjungiamas į „Statusą“. /dzinute skiltyje kol vyksta nuskaitymas ar išsaugojimas – „Vykdoma: ...“ su eiga, /rlogas – puslapių skaičius ir „Stabdyti“.",
+    } },
     { versija = "1.6.7", pavadinimas = "Rinkimas fone", pakeitimai = {
         "Pliusai ir Dienos misijos: paspaudus „Skaičiuoti“ / „Tikrinti“ meniu nebeperjungiamas į „Statusą“ – rinkimas vyksta fone, eiga ir „Stabdyti“ matosi pačioje skiltyje (įrašai į Statusą vis tiek rašomi).",
     } },
@@ -3172,7 +3175,11 @@ local function dzSkiltis(Z)
     imgui.PopTextWrapPos()
     imgui.Separator()
 
-    if spalvotasMygtukas((Z.eilutes and "Nuskaityti iš naujo" or "Nuskaityti") .. "##dz_sk" .. Z.id, MYGTUKAS_ZALIAS) then
+    if dzinutes.laukiama and uzimtas then
+        -- vyksta fone: rodom, ką scriptas daro
+        T("Vykdoma: " .. tostring(eiga.tekstas or "..."), SPALVA_GELTONA)
+        if (eiga.viso or 0) > 1 then imgui.SameLine() TPilkas(string.format("(%d / %d)", eiga.dabar or 0, eiga.viso)) end
+    elseif spalvotasMygtukas((Z.eilutes and "Nuskaityti iš naujo" or "Nuskaityti") .. "##dz_sk" .. Z.id, MYGTUKAS_ZALIAS) then
         Z.skiriasi, Z.buvusios = nil, nil
         dzinutes.nuskaityti(Z)
     end
