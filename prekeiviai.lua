@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.8")
+script_version("1.7.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2385,6 +2385,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.0", pavadinimas = "Nuotraukos meniu", pakeitimai = {
+        "Dienos misijos: nuotraukos atsidaro pačiame meniu – paspaudus nuotraukos mygtuką atsidaro atskiras langas „Nuotrauka“, nuotrauka parsiunčiama (config\\prekeiviai\\nuotraukos) ir rodoma pritaikyta prie lango dydžio. Tarp tos anketos nuotraukų – mygtukai < > arba rodyklės, dar „Atidaryti naršyklėje“ ir „Kopijuoti nuorodą“.",
+        "Nuotraukos mygtukas: kairys – peržiūra meniu, dešinys – kopijuoti nuorodą, vidurinis – naršyklėje. Kartą parsiųstos nuotraukos vėl nebesiunčiamos.",
+    } },
     { versija = "1.6.8", pavadinimas = "Viskas fone", pakeitimai = {
         "/dzinute, /dzinute2 ir /rlogas irgi vyksta fone: meniu nebeperjungiamas į „Statusą“. /dzinute skiltyje kol vyksta nuskaitymas ar išsaugojimas – „Vykdoma: ...“ su eiga, /rlogas – puslapių skaičius ir „Stabdyti“.",
     } },
@@ -3694,13 +3698,193 @@ TURINYS.reklama = function() autoSkiltis(automatai[1]) end
 TURINYS.respawn = function() autoSkiltis(automatai[2]) end
 
 -- skiltis "Dienos misijos"
-local function msAtidaryti(url)
+function misijos.atidarytiNarsykleje(url)
     if not tostring(url):match("^https?://") then return end
     local ok = pcall(function()
         pcall(ffi.cdef, "void* ShellExecuteA(void*, const char*, const char*, const char*, const char*, int);")
         ffi.load("shell32").ShellExecuteA(nil, "open", url, nil, nil, 1)
     end)
     if not ok then kopijavimas.kopijuoti(url, "ms_url") end
+end
+
+-- nuotraukos meniu viduje: parsiunčiamos į config\prekeiviai\nuotraukos ir rodomos atskirame lange
+local vaizdai = {
+    APLANKAS = DUOMENU_APLANKAS .. "\\nuotraukos",
+    MAX_TEKSTURU = 6,          -- tiek laikom atmintyje (kiekviena ekrano nuotrauka ~ 8 MB)
+    sarasas = {},              -- [url] = { busena = "siunciama"/"yra"/"klaida", kelias, tex, plotis, aukstis, klaida, naudota }
+    perziura = nil,            -- { nuotraukos = {url...}, i, pavadinimas }
+    atidaryta = new.bool(false),
+}
+
+-- PNG / JPEG / BMP / GIF dydis iš failo antraštės (be jokių bibliotekų)
+function vaizdai.dydis(kelias)
+    local f = io.open(kelias, "rb")
+    if not f then return nil end
+    local t = f:read(65536) or ""
+    f:close()
+    local function be(i, n) local v = 0 for k = 0, n - 1 do v = v * 256 + (t:byte(i + k) or 0) end return v end
+    local function le(i, n) local v = 0 for k = n - 1, 0, -1 do v = v * 256 + (t:byte(i + k) or 0) end return v end
+    if t:sub(1, 8) == "\137PNG\r\n\26\n" then return be(17, 4), be(21, 4), "png" end
+    if t:sub(1, 3) == "GIF" then return le(7, 2), le(9, 2), "gif" end
+    if t:sub(1, 2) == "BM" then return le(19, 4), math.abs(le(23, 4)), "bmp" end
+    if t:sub(1, 2) == "\255\216" then
+        local i = 3
+        while i < #t do
+            if t:byte(i) ~= 255 then i = i + 1 else
+                local zym = t:byte(i + 1)
+                if zym and zym >= 0xC0 and zym <= 0xCF and zym ~= 0xC4 and zym ~= 0xC8 and zym ~= 0xCC then
+                    return be(i + 7, 2), be(i + 5, 2), "jpg"
+                end
+                i = i + 2 + be(i + 2, 2)
+            end
+        end
+        return nil
+    end
+    if t:find("<html", 1, true) or t:find("<!DOCTYPE", 1, true) then return nil, nil, "html" end
+    return nil
+end
+
+local function vaizdoFailas(url)
+    local vardas = url:match("([%w%-_%.]+)$") or "nuotrauka"
+    vardas = vardas:gsub("[^%w%-_%.]", "_")
+    if not vardas:lower():match("%.png$") and not vardas:lower():match("%.jpe?g$") and not vardas:lower():match("%.gif$")
+            and not vardas:lower():match("%.bmp$") then
+        vardas = vardas .. ".img"
+    end
+    -- skirtingi adresai su tuo pačiu failo vardu nesusipainioja: pridedam trumpą kontrolinę sumą
+    local suma = 0
+    for k = 1, #url do suma = (suma * 31 + url:byte(k)) % 1000000007 end
+    return vaizdai.APLANKAS .. "\\" .. string.format("%x", suma) .. "_" .. vardas
+end
+
+-- grąžina įrašą (pradeda siųsti, jei dar nesiųsta)
+function vaizdai.gauti(url)
+    local v = vaizdai.sarasas[url]
+    if v then return v end
+    v = { busena = "siunciama", kelias = vaizdoFailas(url) }
+    vaizdai.sarasas[url] = v
+    if doesFileExist(v.kelias) then
+        v.busena = "yra"
+        return v
+    end
+    lua_thread.create(function()
+        local pavyko = atnaujinimai.parsisiusti(url, v.kelias, true)
+        if not pavyko then
+            v.busena, v.klaida = "klaida", "nepavyko parsiųsti"
+            return
+        end
+        local w, h, tipas = vaizdai.dydis(v.kelias)
+        if not w then
+            os.remove(v.kelias)
+            v.busena, v.klaida = "klaida", tipas == "html" and "vietoj nuotraukos gautas puslapis (gal nuotrauka ištrinta?)"
+                or "nežinomas failo formatas"
+            return
+        end
+        v.busena = "yra"
+    end)
+    return v
+end
+
+local function vaizdasAtlaisvinti(v)
+    if v.tex then pcall(imgui.ReleaseTexture, v.tex) end
+    v.tex = nil
+end
+
+-- tekstūra (kuriama piešimo metu); laikom ne daugiau MAX_TEKSTURU
+function vaizdai.tekstura(v)
+    if v.busena ~= "yra" then return nil end
+    v.naudota = localClock()
+    if v.tex then return v.tex end
+    if not v.plotis then v.plotis, v.aukstis = vaizdai.dydis(v.kelias) end
+    if not v.plotis then v.busena, v.klaida = "klaida", "netinkamas failas" return nil end
+    local pavyko, tex = pcall(imgui.CreateTextureFromFile, v.kelias)
+    if not pavyko or not tex then
+        v.busena, v.klaida = "klaida", "nepavyko atidaryti nuotraukos (formatas?)"
+        return nil
+    end
+    v.tex = tex
+    -- per daug atmintyje - atlaisvinam seniausiai rodytą
+    local su = {}
+    for _, x in pairs(vaizdai.sarasas) do if x.tex then su[#su + 1] = x end end
+    if #su > vaizdai.MAX_TEKSTURU then
+        table.sort(su, function(a, b) return (a.naudota or 0) < (b.naudota or 0) end)
+        for k = 1, #su - vaizdai.MAX_TEKSTURU do vaizdasAtlaisvinti(su[k]) end
+    end
+    return v.tex
+end
+
+function vaizdai.atidaryti(nuotraukos, i, pavadinimas)
+    vaizdai.perziura = { nuotraukos = nuotraukos, i = i or 1, pavadinimas = pavadinimas }
+    vaizdai.atidaryta[0] = true
+    -- iškart pradedam siųsti visas tos anketos nuotraukas
+    for _, u in ipairs(nuotraukos) do if u:match("^https?://") then vaizdai.gauti(u) end end
+end
+
+-- atskiras langas (piešiamas iš OnFrame po pagrindinio lango)
+function vaizdai.piesti()
+    local P = vaizdai.perziura
+    if not P or not vaizdai.atidaryta[0] then
+        if P then
+            vaizdai.perziura = nil
+            for _, x in pairs(vaizdai.sarasas) do vaizdasAtlaisvinti(x) end
+        end
+        return
+    end
+    local sx, sy = getScreenResolution()
+    imgui.SetNextWindowSize(imgui.ImVec2(sx * 0.7, sy * 0.75), imgui.Cond.FirstUseEver)
+    imgui.SetNextWindowPos(imgui.ImVec2(sx / 2, sy / 2), imgui.Cond.FirstUseEver, imgui.ImVec2(0.5, 0.5))
+    if imgui.Begin("Nuotrauka##prkv_vaizdas", vaizdai.atidaryta, imgui.WindowFlags.NoCollapse) then
+        local url = P.nuotraukos[P.i] or ""
+        T(tostring(P.pavadinimas or "")) imgui.SameLine()
+        TPilkas(string.format("%d / %d", P.i, #P.nuotraukos))
+        imgui.SameLine()
+        -- rodyklės klaviatūroje (jei mimgui versija jų neturi - tiesiog neveikia)
+        local function rodykle(pav)
+            local ok, r = pcall(function() return imgui.IsWindowFocused() and imgui.IsKeyPressed(imgui.GetKeyIndex(imgui.Key[pav])) end)
+            return ok and r
+        end
+        if imgui.SmallButton("<##vz_atg") or rodykle("LeftArrow") then
+            P.i = P.i > 1 and P.i - 1 or #P.nuotraukos
+        end
+        imgui.SameLine()
+        if imgui.SmallButton(">##vz_pir") or rodykle("RightArrow") then
+            P.i = P.i < #P.nuotraukos and P.i + 1 or 1
+        end
+        imgui.SameLine()
+        if imgui.SmallButton("Atidaryti naršyklėje##vz_nar") then misijos.atidarytiNarsykleje(url) end
+        imgui.SameLine()
+        if imgui.SmallButton("Kopijuoti nuorodą##vz_kop") then kopijavimas.kopijuoti(url, "vz_kop") end
+        kopijavimas.uzuomina("vz_kop")
+        imgui.SameLine()
+        if imgui.SmallButton("Uždaryti##vz_uzd") then vaizdai.atidaryta[0] = false end
+        imgui.Separator()
+        if not url:match("^https?://") then
+            T("Šios nuotraukos adresas nežinomas (" .. url .. ") – anketa įkelta iš išsaugoto failo. Parsiųsk temą iš sarg.lt.", SPALVA_GELTONA)
+        else
+            local v = vaizdai.gauti(url)
+            local tex = vaizdai.tekstura(v)
+            if v.busena == "siunciama" then
+                TPilkas("Siunčiama nuotrauka...")
+            elseif v.busena == "klaida" then
+                T("Nepavyko: " .. tostring(v.klaida), SPALVA_RAUDONA)
+                if imgui.SmallButton("Bandyti dar kartą##vz_isn") then
+                    os.remove(v.kelias)
+                    vaizdai.sarasas[url] = nil
+                end
+            elseif tex then
+                -- telpa į langą, proporcijos išlaikomos, ne didesnė nei originalas
+                local vieta = imgui.GetContentRegionAvail()
+                local mast = math.min(vieta.x / v.plotis, vieta.y / v.aukstis, 1)
+                local w, h = v.plotis * mast, v.aukstis * mast
+                imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(0, (vieta.x - w) / 2))
+                imgui.Image(tex, imgui.ImVec2(w, h))
+                if imgui.IsItemHovered() then
+                    imgui.SetTooltip(string.format("%d x %d, rodoma %d %%\n%s", v.plotis, v.aukstis, math.floor(mast * 100 + 0.5), url))
+                end
+            end
+        end
+    end
+    imgui.End()
 end
 
 local TPILKAS_SPALVA = {}   -- žymė: pastabą rašyti pilkai (TPilkas)
@@ -4018,9 +4202,14 @@ TURINYS.misijos = function()
         for j, u in ipairs(a.nuotraukos or {}) do
             if j > 1 then imgui.SameLine() end
             if u:match("^https?://") then
-                if imgui.SmallButton(j .. "##ms_n" .. i .. "_" .. j) then msAtidaryti(u) end
-                if imgui.IsItemHovered() then imgui.SetTooltip(u .. "\nSpausk – atidaryti naršyklėje, dešinys – kopijuoti") end
+                if imgui.SmallButton(j .. "##ms_n" .. i .. "_" .. j) then
+                    vaizdai.atidaryti(a.nuotraukos, j, a.nickas .. " – " .. a.data)
+                end
+                if imgui.IsItemHovered() then
+                    imgui.SetTooltip(u .. "\nKairys – peržiūrėti meniu, dešinys – kopijuoti nuorodą, vidurinis – atidaryti naršyklėje")
+                end
                 if imgui.IsItemClicked(1) then kopijavimas.kopijuoti(u, "ms_n" .. i .. "_" .. j) end
+                if imgui.IsItemClicked(2) then misijos.atidarytiNarsykleje(u) end
             else
                 TPilkas(j .. "?")
                 if imgui.IsItemHovered() then imgui.SetTooltip(u .. "\n(adresas nežinomas - įkelta iš išsaugoto failo)") end
@@ -4320,6 +4509,8 @@ imgui.OnFrame(function() return ui.atidarytas[0] end, function()
     end
 
     imgui.End()
+    -- nuotraukų peržiūra (atskiras langas)
+    vaizdai.piesti()
 end)
 
 ---------------------------------------------------------------- MAIN

@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.0 – Nuotraukos meniu
+- Dienos misijos: nuotraukos atsidaro pačiame meniu – paspaudus nuotraukos mygtuką atsidaro atskiras langas „Nuotrauka“, nuotrauka parsiunčiama (config\prekeiviai\nuotraukos) ir rodoma pritaikyta prie lango dydžio. Tarp tos anketos nuotraukų – mygtukai < > arba rodyklės, dar „Atidaryti naršyklėje“ ir „Kopijuoti nuorodą“.
+- Nuotraukos mygtukas: kairys – peržiūra meniu, dešinys – kopijuoti nuorodą, vidurinis – naršyklėje. Kartą parsiųstos nuotraukos vėl nebesiunčiamos.
+
 ## 1.6.8 – Viskas fone
 - /dzinute, /dzinute2 ir /rlogas irgi vyksta fone: meniu nebeperjungiamas į „Statusą“. /dzinute skiltyje kol vyksta nuskaitymas ar išsaugojimas – „Vykdoma: ...“ su eiga, /rlogas – puslapių skaičius ir „Stabdyti“.
 

@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.0",
+   "failas": "versijos/prekeiviai170.lua",
+   "pastaba": "Nuotraukos meniu"
+  },
+  {
    "versija": "1.6.8",
    "failas": "versijos/prekeiviai168.lua",
    "pastaba": "Viskas fone"
