@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.6.7",
+   "failas": "versijos/prekeiviai167.lua",
+   "pastaba": "Rinkimas fone"
+  },
+  {
    "versija": "1.6.6",
    "failas": "versijos/prekeiviai166.lua",
    "pastaba": "Dienos misijos +1 %"

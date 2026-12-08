@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.6")
+script_version("1.6.7")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -762,7 +762,7 @@ function pliusai.tikrinti(nuoT, ikiT)
     if not datos then return end
     if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
     uzimtas, P.stabdyti = true, false
-    pradetiEiga("Pliusai " .. datos[1] .. (#datos > 1 and (" - " .. datos[#datos]) or ""), #datos, true)
+    pradetiEiga("Pliusai " .. datos[1] .. (#datos > 1 and (" - " .. datos[#datos]) or ""), #datos, false)   -- lieka savo skiltyje
     prieiga.klaida = nil
     local R = { datos = datos, darbuotojai = {}, pagalNicka = {}, neatsake = {} }
     P.vyksta = { R = R, dabar = 0 }
@@ -2124,7 +2124,7 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
         if (sd == 3 or sd == 6) and not matyta[a.data] then matyta[a.data] = true dienos[#dienos + 1] = a.data end
     end
     uzimtas, M.stabdyti, M.klaida = true, false, nil
-    pradetiEiga("Dienos misijos: " .. #sarasas .. " anketų", #sarasas + #dienos, true)
+    pradetiEiga("Dienos misijos: " .. #sarasas .. " anketų", #sarasas + #dienos, false)   -- lieka savo skiltyje
     prieiga.klaida = nil
     M.vyksta = { dabar = 0, viso = #sarasas + #dienos }
     lua_thread.create(function()
@@ -2385,6 +2385,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.7", pavadinimas = "Rinkimas fone", pakeitimai = {
+        "Pliusai ir Dienos misijos: paspaudus „Skaičiuoti“ / „Tikrinti“ meniu nebeperjungiamas į „Statusą“ – rinkimas vyksta fone, eiga ir „Stabdyti“ matosi pačioje skiltyje (įrašai į Statusą vis tiek rašomi).",
+    } },
     { versija = "1.6.6", pavadinimas = "Dienos misijos +1 %", pakeitimai = {
         "Dienos misijos: įvykdyta dienos misija prideda +1 % (prie procentų už paketus). Stulpelis „Dienos misija“ perkeltas prieš „%“; užvedus pelę ant procentų – kiek už paketus, kiek už misiją.",
         "Suvestinėje – % iš viso ir „(paketai + misijos)“, „Kopijuoti suvestinę“ irgi rašo abu.",

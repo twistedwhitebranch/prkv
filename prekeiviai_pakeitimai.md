@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.7 – Rinkimas fone
+- Pliusai ir Dienos misijos: paspaudus „Skaičiuoti“ / „Tikrinti“ meniu nebeperjungiamas į „Statusą“ – rinkimas vyksta fone, eiga ir „Stabdyti“ matosi pačioje skiltyje (įrašai į Statusą vis tiek rašomi).
+
 ## 1.6.6 – Dienos misijos +1 %
 - Dienos misijos: įvykdyta dienos misija prideda +1 % (prie procentų už paketus). Stulpelis „Dienos misija“ perkeltas prieš „%“; užvedus pelę ant procentų – kiek už paketus, kiek už misiją.
 - Suvestinėje – % iš viso ir „(paketai + misijos)“, „Kopijuoti suvestinę“ irgi rašo abu.
