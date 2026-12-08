@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.10.0",
+   "failas": "versijos/prekeiviai1100.lua",
+   "pastaba": "Visų darbuotojų paketai"
+  },
+  {
    "versija": "1.9.0",
    "failas": "versijos/prekeiviai190.lua",
    "pastaba": "Dienos misijos pliusuose"
