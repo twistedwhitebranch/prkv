@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.4 – Forumo būsena
+- Dienos misijos: stulpelyje „Forume“ vietoj brūkšnio rašoma „laukia“ – forume dar niekas neatsakė „Patvirtinta“ / „Atmesta“, cituodamas tą anketą (užvedus pelę – paaiškinimas).
+
 ## 1.7.3 – Derinimas – Dev režime
 - Dienos misijos: skiltis „Derinimas“ rodoma tik įjungus Dev režimą (Nustatymai).
 

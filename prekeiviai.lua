@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.3")
+script_version("1.7.4")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2387,6 +2387,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.4", pavadinimas = "Forumo būsena", pakeitimai = {
+        "Dienos misijos: stulpelyje „Forume“ vietoj brūkšnio rašoma „laukia“ – forume dar niekas neatsakė „Patvirtinta“ / „Atmesta“, cituodamas tą anketą (užvedus pelę – paaiškinimas).",
+    } },
     { versija = "1.7.3", pavadinimas = "Derinimas – Dev režime", pakeitimai = {
         "Dienos misijos: skiltis „Derinimas“ rodoma tik įjungus Dev režimą (Nustatymai).",
     } },
@@ -4203,7 +4206,11 @@ TURINYS.misijos = function()
             T(v.busena == "patvirtinta" and "Patvirtinta" or "Atmesta", v.busena == "patvirtinta" and SPALVA_ZALIA or SPALVA_RAUDONA)
             if imgui.IsItemHovered() then imgui.SetTooltip(string.format("%s, %s:\n%s", tostring(v.kas), tostring(v.kada):gsub("T", " "):gsub("Z", ""), tostring(v.tekstas))) end
         else
-            TPilkas(a.rankinis and "ranka" or "–")
+            TPilkas(a.rankinis and "ranka" or "laukia")
+            if imgui.IsItemHovered() then
+                imgui.SetTooltip(a.rankinis and "Pridėta rankiniu būdu – forume šios anketos nėra"
+                    or "Forume dar niekas neatsakė „Patvirtinta“ ar „Atmesta“, cituodamas šią anketą")
+            end
         end
         imgui.NextColumn()
         if #x.pastabos > 0 then
