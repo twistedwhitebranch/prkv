@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.8.3 – Pardavimų puslapių pataisymas
+- Dienos misijos: pataisytas /pardavimai <nickas> puslapių vertimas – „Toliau“ siunčiamas taip pat kaip /visipardavimai (sąrašo eilutė 0), su ta pačia pauze. Jei kito puslapio vis tiek negaunama, užuominoje parašyta kodėl; puslapiai rašomi į žurnalą.
+- Savaitgalio misijos, kurios liko „Tikrinti“ dėl nepavykusio vertimo, automatiškai patikrinamos iš naujo.
+
 ## 1.8.2 – Tik automatinis tikrinimas
 - Dienos misijos: tikrinama visada automatiškai – išimti mygtukai „Tikrinti“, „Tikrinti iš naujo“, varnelė „Automatiškai“, rankinis „Pridėti ir tikrinti“ ir nicko paieška. Vietoj jų – „Patikrinta X / Y“. Jei serveris neatsakė, anketa automatiškai bandoma dar iki 2 kartų kas 5 min (stulpelyje – „bus bandoma“ / „nepavyko“).
 

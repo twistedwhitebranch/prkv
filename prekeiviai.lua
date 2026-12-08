@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.8.2")
+script_version("1.8.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1671,8 +1671,8 @@ misijos.DIENOS = {
             local kas = table.concat(r.klientuSarasas or {}, ", ")
             if r.klientai >= 3 then return true, string.format("klientų: %d (%s)", r.klientai, kas) end
             if r.pardPilna then return false, string.format("klientų: %d – mažiau nei 3%s", r.klientai, kas ~= "" and (" (" .. kas .. ")") or "") end
-            return nil, string.format("/pardavimai matosi %d klientai, bet ne visa diena (nepavyko perversti puslapių) – tikrinti nuotraukoje",
-                r.klientai)
+            return nil, string.format("/pardavimai matosi %d klientai, bet ne visa diena (%s) – tikrinti nuotraukoje",
+                r.klientai, r.pardKlaida or "nepavyko perversti puslapių")
         end
         if not r.pard then return nil, "tikrinti /pardavimai nuotraukoje" end
         if r.pard < 3 then return false, string.format("pardavimų: %d – mažiau nei 3", r.pard) end
@@ -1682,8 +1682,8 @@ misijos.DIENOS = {
         if r.didziausias then
             if r.didziausias >= 1000 then return true, string.format("vienu metu: %s (%s)", msSk(r.didziausias), tostring(r.didziausioPreke)) end
             if r.pardPilna then return false, string.format("daugiausia vienu metu: %s – mažiau nei 1000", msSk(r.didziausias)) end
-            return nil, string.format("/pardavimai daugiausia vienu metu %s, bet ne visa diena (nepavyko perversti puslapių) – tikrinti nuotraukoje",
-                msSk(r.didziausias))
+            return nil, string.format("/pardavimai daugiausia vienu metu %s, bet ne visa diena (%s) – tikrinti nuotraukoje",
+                msSk(r.didziausias), r.pardKlaida or "nepavyko perversti puslapių")
         end
         local m = math.max(r.zole or 0, r.heroinas or 0, r.kokainas or 0)
         if m < 1000 then return false, string.format("per dieną parduota daugiausia %s – mažiau nei 1000", msSk(m)) end
@@ -1712,15 +1712,28 @@ function misijos.pardavimuPuslapiai(r, data, d)
         if not toliau or not seniausia then pilna = true break end
         if seniausia:sub(1, 10) < data then pilna = true break end
         eiga.tekstas = string.format("Dienos misijos: /pardavimai %d psl.", psl + 1)
-        dzAtsakyti(d, toliau, -1, "")
+        -- kaip /visipardavimai (veikia): sąrašo eilutė 0, ne -1 - kitaip serveris kito puslapio neatsiunčia
+        wait(math.max(0, pardavimai.PAUZE_MS - 200))
+        dzAtsakyti(d, toliau, 0, "")
         local kitas = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
-        if not kitas then d = nil break end
+        derinimas.rasyti(string.format("misijos: /pardavimai %d psl. -> %s", psl + 1, kitas and tostring(kitas.antraste) or "negauta"))
+        if not kitas then
+            r.pardKlaida = string.format("paspaudus „Toliau“ serveris neatsiuntė %d puslapio", psl + 1)
+            d = nil
+            break
+        end
+        if not tostring(kitas.antraste):lower():find("pardavim", 1, true) then
+            r.pardKlaida = "vietoj kito pardavimų puslapio atėjo langas: " .. tostring(kitas.antraste)
+            d = kitas
+            break
+        end
         d = kitas
+        r.pardPuslapiu = psl + 1
     end
     -- uždarom: „Uždaryti“ gali būti pirmas mygtukas (antras - „Toliau“), tad ne visada 0
     if d then
         local m1 = nuimtiSpalvas(dzU8(d.m1))
-        if m1:find("Uždaryti", 1, true) or m1:find("Atšaukti", 1, true) then dzAtsakyti(d, 1, -1, "") else dzAtsakyti(d, 0, -1, "") end
+        if m1:find("Uždaryti", 1, true) or m1:find("Atšaukti", 1, true) then dzAtsakyti(d, 1, 0, "") else dzAtsakyti(d, 0, 0, "") end
     end
     misijos.pardavimuDuomenys(r, data, visi, pilna)
 end
@@ -1745,6 +1758,11 @@ function misijos.pardavimuDuomenys(r, data, visi, pilna)
     r.klientai, r.klientuSarasas = #klientai, klientai
     r.didziausias, r.didziausioPreke = didz, didzPreke
     r.pardavimuDienai = #dienos
+end
+
+-- ar rezultatą dar reikia (per)tikrinti: nėra, klaida, ar nepavyko perversti /pardavimai puslapių
+function misijos.nebaigta(r)
+    return not r or r.klaida ~= nil or r.pardPilna == false
 end
 
 function misijos.savaitesDiena(data)
@@ -2207,7 +2225,7 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
     for _, a in ipairs((M.duomenys or {}).anketos or {}) do
         if (tikRaktas and a.raktas == tikRaktas) or (not tikRaktas and a.data and a.data >= nuoT and a.data <= ikiT) then
             -- šiandienos statistiką serveris įkelia tik po 23:59, tad tikrinamos tik praėjusios dienos
-            if a.data and a.data < os.date(DATOS_FORMATAS) and (isNaujo or tikRaktas or not (M.rezultatai[a.raktas] and not M.rezultatai[a.raktas].klaida)) then
+            if a.data and a.data < os.date(DATOS_FORMATAS) and (isNaujo or tikRaktas or M.nebaigta(M.rezultatai[a.raktas])) then
                 sarasas[#sarasas + 1] = a
             end
         end
@@ -2514,6 +2532,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.8.3", pavadinimas = "Pardavimų puslapių pataisymas", pakeitimai = {
+        "Dienos misijos: pataisytas /pardavimai <nickas> puslapių vertimas – „Toliau“ siunčiamas taip pat kaip /visipardavimai (sąrašo eilutė 0), su ta pačia pauze. Jei kito puslapio vis tiek negaunama, užuominoje parašyta kodėl; puslapiai rašomi į žurnalą.",
+        "Savaitgalio misijos, kurios liko „Tikrinti“ dėl nepavykusio vertimo, automatiškai patikrinamos iš naujo.",
+    } },
     { versija = "1.8.2", pavadinimas = "Tik automatinis tikrinimas", pakeitimai = {
         "Dienos misijos: tikrinama visada automatiškai – išimti mygtukai „Tikrinti“, „Tikrinti iš naujo“, varnelė „Automatiškai“, rankinis „Pridėti ir tikrinti“ ir nicko paieška. Vietoj jų – „Patikrinta X / Y“. Jei serveris neatsakė, anketa automatiškai bandoma dar iki 2 kartų kas 5 min (stulpelyje – „bus bandoma“ / „nepavyko“).",
     } },
@@ -4159,7 +4181,7 @@ TURINYS.misijos = function()
         for _, a in ipairs(laik) do
             if a.data < siandien then
                 local r, b = M.rezultatai[a.raktas], M.bandyta[a.raktas]
-                if (not r and not b) or (r and r.klaida and (not b or (b.kartu < 3 and dabarT - b.laikas >= 300))) then
+                if (not r and not b) or (r and M.nebaigta(r) and (not b or (b.kartu < 3 and dabarT - b.laikas >= 300))) then
                     reikia = true
                     break
                 end
@@ -4168,7 +4190,7 @@ TURINYS.misijos = function()
         if reikia then
             for _, a in ipairs(laik) do
                 local r = M.rezultatai[a.raktas]
-                if a.data < siandien and (not r or r.klaida) then
+                if a.data < siandien and M.nebaigta(r) then
                     local b = M.bandyta[a.raktas] or { kartu = 0 }
                     b.kartu, b.laikas = b.kartu + 1, dabarT
                     M.bandyta[a.raktas] = b
