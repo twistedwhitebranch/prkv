@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.1")
+script_version("1.7.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -109,6 +109,7 @@ local NUMATYTI_NUSTATYMAI = {
     respawnPaskutine = 0,
     respawnKas = "",
     misijosPuslapiu = 3,         -- kiek paskutinių dienos misijų temos puslapių siųstis
+    misijosAuto = true,          -- naujas (dar netikrintas) anketas tikrinti automatiškai
 }
 local nust = {}
 local nustatymaiPakeisti = false
@@ -1642,6 +1643,7 @@ local misijos = {
     vNickas = new.char[32](), vData = new.char[16](),
     tikPastabos = new.bool(false), visasIsNaujo = false,
     PAKETAI = 5, MAX_PROC = 10, MISIJA_PROC = 1,   -- įvykdyta dienos misija - +1 %
+    bandyta = {},         -- [raktas] = true: automatiškai jau bandyta šią sesiją (kad nekartotų be galo)
     SAVAITE = { [0] = "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis" },
     ZENKLAI = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " },
 }
@@ -2385,6 +2387,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.2", pavadinimas = "Automatinis tikrinimas", pakeitimai = {
+        "Dienos misijos: naujos praėjusių dienų anketos patikrinamos automatiškai – po „Parsiųsti temą“ / „Įkelti iš failo“, pakeitus laikotarpį ar po 23:59 (kai tos dienos statistika jau yra), nereikia spausti „Tikrinti“. Kiekviena anketa automatiškai bandoma kartą per sesiją; jei serveris neatsakė – lieka mygtukas „Tikrinti“. Išjungiama varnele „Automatiškai“.",
+    } },
     { versija = "1.7.1", pavadinimas = "Dienos misijų lentelė", pakeitimai = {
         "Dienos misijos: pastabų stulpelio plotis – pagal ilgiausią rodomą pastabą (daugiausia 40 % lango), likusi vieta atitenka nuotraukų mygtukams, kad jie nebūtų nukirpti.",
     } },
@@ -3995,6 +4000,18 @@ TURINYS.misijos = function()
             if not M.rezultatai[a.raktas] or M.rezultatai[a.raktas].klaida then netikrinta = netikrinta + 1 end
         end
     end
+    -- automatinis tikrinimas: kai atsiranda naujų praėjusių dienų anketų be rezultato (po parsiuntimo ar po 23:59),
+    -- kiekviena bandoma tik kartą per sesiją (jei serveris neatsakė - liks „Tikrinti“ mygtukas)
+    if nust.misijosAuto and not uzimtas and not M.vyksta and not M.siunciama then
+        local naujos = false
+        for _, a in ipairs(laik) do
+            if a.data < siandien and not M.rezultatai[a.raktas] and not M.bandyta[a.raktas] then naujos = true break end
+        end
+        if naujos then
+            for _, a in ipairs(laik) do if a.data < siandien then M.bandyta[a.raktas] = true end end
+            M.tikrinti(nuoT, ikiT)
+        end
+    end
     if M.vyksta and uzimtas then
         if imgui.SmallButton("Stabdyti##ms_stop") then M.stabdyti = true end
         imgui.SameLine()
@@ -4008,6 +4025,8 @@ TURINYS.misijos = function()
         TPilkas(string.format("apie %d s%s", math.ceil(senu * (math.max(PAUZE / 1000, 0.3) + 1.3)),
             senu < #laik and string.format("   (šiandienos %d anketų – tik po 23:59)", #laik - senu) or ""))
     end
+    imgui.SameLine()
+    zymimasis("misijosAuto", "Automatiškai", "naujas anketas tikrinti pačiam")
     -- rankinis tikrinimas
     imgui.PushItemWidth(170)
     imgui.InputText("##ms_vn", M.vNickas, ffi.sizeof(M.vNickas))

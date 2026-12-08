@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.2",
+   "failas": "versijos/prekeiviai172.lua",
+   "pastaba": "Automatinis tikrinimas"
+  },
+  {
    "versija": "1.7.1",
    "failas": "versijos/prekeiviai171.lua",
    "pastaba": "Dienos misijų lentelė"

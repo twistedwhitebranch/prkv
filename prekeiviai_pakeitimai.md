@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.2 – Automatinis tikrinimas
+- Dienos misijos: naujos praėjusių dienų anketos patikrinamos automatiškai – po „Parsiųsti temą“ / „Įkelti iš failo“, pakeitus laikotarpį ar po 23:59 (kai tos dienos statistika jau yra), nereikia spausti „Tikrinti“. Kiekviena anketa automatiškai bandoma kartą per sesiją; jei serveris neatsakė – lieka mygtukas „Tikrinti“. Išjungiama varnele „Automatiškai“.
+
 ## 1.7.1 – Dienos misijų lentelė
 - Dienos misijos: pastabų stulpelio plotis – pagal ilgiausią rodomą pastabą (daugiausia 40 % lango), likusi vieta atitenka nuotraukų mygtukams, kad jie nebūtų nukirpti.
 
