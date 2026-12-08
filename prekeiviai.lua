@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.3")
+script_version("1.6.4")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2093,10 +2093,15 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
     local sarasas = {}
     for _, a in ipairs((M.duomenys or {}).anketos or {}) do
         if (tikRaktas and a.raktas == tikRaktas) or (not tikRaktas and a.data and a.data >= nuoT and a.data <= ikiT) then
-            if a.data and a.data <= os.date(DATOS_FORMATAS) and (isNaujo or tikRaktas or not (M.rezultatai[a.raktas] and not M.rezultatai[a.raktas].klaida)) then
+            -- šiandienos statistiką serveris įkelia tik po 23:59, tad tikrinamos tik praėjusios dienos
+            if a.data and a.data < os.date(DATOS_FORMATAS) and (isNaujo or tikRaktas or not (M.rezultatai[a.raktas] and not M.rezultatai[a.raktas].klaida)) then
                 sarasas[#sarasas + 1] = a
             end
         end
+    end
+    if #sarasas == 0 and tikRaktas then
+        M.klaida = "Šios anketos dar negalima tikrinti: šiandienos statistiką serveris įkelia tik po 23:59."
+        return
     end
     if #sarasas == 0 then
         M.klaida = "Nėra ką tikrinti: visos laikotarpio anketos jau patikrintos (spausk „Tikrinti iš naujo“) arba anketų nėra."
@@ -2380,6 +2385,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.4", pavadinimas = "Dienos misijų pataisymai", pakeitimai = {
+        "Dienos misijos: šiandienos anketos nebetikrinamos – serveris tos dienos statistiką įkelia tik po 23:59. Jos rodomos pilkai „šiandien – po 23:59“, į „Tikrinti“ skaičių neįeina, o rytoj patikrinamos įprastai.",
+        "Pastabos rodomos tvarkingai: kiekviena atskiroje eilutėje, trumpai (pvz. „serveris: Žaidėjas nerastas“), spalvos pagal svarbą, ilgos laužomos pagal stulpelio plotį; užvedus pelę – pilnas tekstas ir išsiųsta komanda. Stulpelių pločiai sutvarkyti – pastaboms daugiau vietos.",
+    } },
     { versija = "1.6.3", pavadinimas = "Dienos misijų derinimas", pakeitimai = {
         "Dienos misijos: jei serveris į /dstatistika neatsako langu, pastabose parodoma, ką jis tuo metu parašė chate (pvz. klaida ar komandos sintaksė); užvedus pelę – visa pastaba, išsiųsta komanda ir netikėto lango tekstas. Tas pats rašoma į žurnalą.",
         "Dienos misijos: nuotraukos randamos ir tada, kai jos įkeliamos vėliau (data-src) ar įkeltos tiesiai į sarg.lt.",
@@ -3677,6 +3686,8 @@ local function msAtidaryti(url)
     if not ok then kopijavimas.kopijuoti(url, "ms_url") end
 end
 
+local TPILKAS_SPALVA = {}   -- žymė: pastabą rašyti pilkai (TPilkas)
+
 TURINYS.misijos = function()
     local M = misijos
     if skaityti(M.nuo) == "" then
@@ -3772,7 +3783,14 @@ TURINYS.misijos = function()
     local nuoT, ikiT = skaityti(M.nuo), skaityti(M.iki)
     local laik = M.laikotarpyje(nuoT, ikiT)
     local netikrinta = 0
-    for _, a in ipairs(laik) do if not M.rezultatai[a.raktas] or M.rezultatai[a.raktas].klaida then netikrinta = netikrinta + 1 end end
+    local siandien = os.date(DATOS_FORMATAS)
+    local senu = 0
+    for _, a in ipairs(laik) do
+        if a.data < siandien then
+            senu = senu + 1
+            if not M.rezultatai[a.raktas] or M.rezultatai[a.raktas].klaida then netikrinta = netikrinta + 1 end
+        end
+    end
     if M.vyksta and uzimtas then
         if imgui.SmallButton("Stabdyti##ms_stop") then M.stabdyti = true end
         imgui.SameLine()
@@ -3781,9 +3799,10 @@ TURINYS.misijos = function()
         if spalvotasMygtukas(string.format("Tikrinti (%d)##ms_tikr", netikrinta), MYGTUKAS_ZALIAS) then M.tikrinti(nuoT, ikiT) end
         if imgui.IsItemHovered() then imgui.SetTooltip("Tikrinamos dar nepatikrintos laikotarpio anketos") end
         imgui.SameLine()
-        if imgui.Button(string.format("Tikrinti iš naujo (%d)##ms_isn", #laik)) then M.tikrinti(nuoT, ikiT, nil, true) end
+        if imgui.Button(string.format("Tikrinti iš naujo (%d)##ms_isn", senu)) then M.tikrinti(nuoT, ikiT, nil, true) end
         imgui.SameLine()
-        TPilkas(string.format("apie %d s", math.ceil(#laik * (math.max(PAUZE / 1000, 0.3) + 1.3))))
+        TPilkas(string.format("apie %d s%s", math.ceil(senu * (math.max(PAUZE / 1000, 0.3) + 1.3)),
+            senu < #laik and string.format("   (šiandienos %d anketų – tik po 23:59)", #laik - senu) or ""))
     end
     -- rankinis tikrinimas
     imgui.PushItemWidth(170)
@@ -3823,13 +3842,22 @@ TURINYS.misijos = function()
     local paieska = skaityti(M.paieska):lower()
     local eil, suv, suvTvarka = {}, {}, {}
     for _, a in ipairs(laik) do
-        local r = M.rezultatai[a.raktas]
-        local x = { a = a, r = r, pastabos = {} }
-        if a.kartu and a.kartu > 1 then x.pastabos[#x.pastabos + 1] = "pateikta " .. a.kartu .. " k." end
-        if #(a.nuotraukos or {}) == 0 and not a.rankinis then x.pastabos[#x.pastabos + 1] = "be nuotraukų" end
-        if a.data > os.date(DATOS_FORMATAS) then x.pastabos[#x.pastabos + 1] = "data ateityje" end
-        if r and r.klaida then x.pastabos[#x.pastabos + 1] = r.klaida end
-        if a.vertinimas and a.vertinimas.busena == "atmesta" then x.pastabos[#x.pastabos + 1] = "atmesta" end
+        local siandienos = a.data >= siandien
+        local r = not siandienos and M.rezultatai[a.raktas] or nil
+        -- pastabos: { trumpas tekstas langelyje, visas tekstas užuominoje, spalva }
+        local x = { a = a, r = r, pastabos = {}, siandienos = siandienos }
+        local function pastaba(trumpas, ilgas, spalva) x.pastabos[#x.pastabos + 1] = { trumpas, ilgas or trumpas, spalva or SPALVA_GELTONA } end
+        if a.data > siandien then pastaba("data ateityje", "Anketoje data ateityje: „" .. tostring(a.dataTekstas) .. "“", SPALVA_RAUDONA)
+        elseif siandienos then pastaba("šiandien – po 23:59", "Šiandienos statistiką serveris įkelia tik po 23:59 – tikrink rytoj.", TPILKAS_SPALVA) end
+        if a.kartu and a.kartu > 1 then pastaba("pateikta " .. a.kartu .. " k.", "Ta pati data pateikta " .. a.kartu .. " kartus") end
+        if #(a.nuotraukos or {}) == 0 and not a.rankinis then pastaba("be nuotraukų", "Anketoje nerasta nuotraukų nuorodų") end
+        if r and r.klaida then
+            local trumpas = r.klaida:match("^serveris chate: „(.*)“$")
+            trumpas = trumpas and ("serveris: " .. (#trumpas > 34 and (trumpas:sub(1, 32) .. "…") or trumpas))
+                or (r.klaida:find("neatsakė", 1, true) and "serveris neatsakė") or "klaida"
+            pastaba(trumpas, r.klaida, SPALVA_RAUDONA)
+        end
+        if a.vertinimas and a.vertinimas.busena == "atmesta" then pastaba("atmesta forume", nil, SPALVA_RAUDONA) end
         local sd = M.savaitesDiena(a.data)
         if r and not r.klaida then
             x.proc = M.procentai(r.paketai)
@@ -3845,7 +3873,7 @@ TURINYS.misijos = function()
             if x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
         end
         local rodyti = (paieska == "" or k:find(paieska, 1, true))
-            and (not M.tikPastabos[0] or #x.pastabos > 0 or not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
+            and (not M.tikPastabos[0] or (#x.pastabos > 0 and not siandienos) or not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
         if rodyti then eil[#eil + 1] = x end
     end
     table.sort(eil, function(p, q)
@@ -3883,6 +3911,13 @@ TURINYS.misijos = function()
     -- lentelė
     imgui.BeginChild("##ms_lent", imgui.ImVec2(0, 0), false)
     lentelesStulpeliai(8, "##ms_st", true)
+    do
+        local plotis = imgui.GetWindowContentRegionWidth and imgui.GetWindowContentRegionWidth() or imgui.GetWindowWidth()
+        local ploc = { 95, 185, 70, 45, 115, 105 }
+        local suma = 0
+        for k, w in ipairs(ploc) do imgui.SetColumnWidth(k - 1, w) suma = suma + w end
+        imgui.SetColumnWidth(6, math.max(200, plotis - suma - 110))
+    end
     TPilkas("Data") imgui.NextColumn()
     TPilkas("Nickas") imgui.NextColumn()
     TPilkas("Paketai") imgui.NextColumn()
@@ -3909,9 +3944,13 @@ TURINYS.misijos = function()
             else T("Tikrinti", SPALVA_GELTONA) end
             if imgui.IsItemHovered() then imgui.SetTooltip(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)) end
         else
-            TPilkas(r and "klaida" or "–") imgui.NextColumn()
+            TPilkas((r and r.klaida) and "klaida" or "–") imgui.NextColumn()
             TPilkas("–") imgui.NextColumn()
-            if not uzimtas and imgui.SmallButton("Tikrinti##ms_t1" .. i) then M.tikrinti(nil, nil, a.raktas) end
+            if x.siandienos then
+                TPilkas("po 23:59")
+            elseif not uzimtas and imgui.SmallButton("Tikrinti##ms_t1" .. i) then
+                M.tikrinti(nil, nil, a.raktas)
+            end
         end
         imgui.NextColumn()
         local v = a.vertinimas
@@ -3923,11 +3962,18 @@ TURINYS.misijos = function()
         end
         imgui.NextColumn()
         if #x.pastabos > 0 then
-            T(table.concat(x.pastabos, ", "), SPALVA_GELTONA)
+            -- kiekviena pastaba atskiroje eilutėje, ilgos - laužomos pagal stulpelio plotį
+            imgui.PushTextWrapPos(imgui.GetColumnOffset() + imgui.GetColumnWidth() - 8)
+            imgui.BeginGroup()
+            for _, p in ipairs(x.pastabos) do
+                if p[3] == TPILKAS_SPALVA then TPilkas(p[1]) else T(p[1], p[3]) end
+            end
+            imgui.EndGroup()
+            imgui.PopTextWrapPos()
             if imgui.IsItemHovered() then
                 imgui.BeginTooltip()
                 imgui.PushTextWrapPos(600)
-                T(table.concat(x.pastabos, "\n"))
+                for _, p in ipairs(x.pastabos) do T("• " .. p[2]) end
                 if r and r.komanda then TPilkas("Siųsta: " .. r.komanda) end
                 if r and r.langas then TPilkas("Langas: " .. r.langas) end
                 imgui.PopTextWrapPos()
