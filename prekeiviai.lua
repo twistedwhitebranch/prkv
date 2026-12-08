@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.0")
+script_version("1.6.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1821,8 +1821,29 @@ local function msVertinimas(tekstas)
 end
 
 -- visas puslapis -> anketos, puslapių skaičius, vertinimai [anketos įrašo ID] = { busena, kas, kada, tekstas }
+-- derinimas: kas rasta puslapyje (kad matytųsi, kodėl anketų nerasta)
+function misijos.diagnostika(html, saltinis)
+    local function kiek(t) local n = 0 for _ in html:gmatch(t) do n = n + 1 end return n end
+    local pav = html:match("<title>(.-)</title>")
+    local d = {
+        saltinis = saltinis, dydis = #html,
+        pavadinimas = pav and apkarpyti(misijos.tekstas(pav)) or "(nėra <title>)",
+        straipsniu = kiek("<article "), turinio = kiek('data%-role="commentContent"'),
+        vardu = kiek("Vardas_Pavard"), vardu2 = kiek("Vardas_Pavard\\u0117"), citatu = kiek("<blockquote"),
+        puslapis = html:match("Puslapis%s+%d+%s+iš%s+%d+") or "(nerasta „Puslapis X iš Y“)",
+        kanoninis = html:match('<link rel="canonical" href="([^"]+)"') or "(nėra)",
+        prisijungti = html:find("Prisijungti", 1, true) ~= nil, cloudflare = html:find("cf-browser-verification", 1, true) ~= nil
+            or html:find("Just a moment", 1, true) ~= nil or html:find("challenge-platform", 1, true) ~= nil,
+        utf8 = html:find("Vardas_Pavard\196\151", 1, true) ~= nil,
+    }
+    local kunas = html:match("<body.-$") or html
+    d.pradzia = apkarpyti((misijos.tekstas((kunas:gsub("<script.-</script>", ""):gsub("<style.-</style>", ""))):gsub("%s+", " "))):sub(1, 300)
+    return d
+end
+
 function misijos.atpazinti(html)
     local anketos, vertinimai = {}, {}
+    local neatpazinta = {}    -- įrašai, kuriuose yra „Vardas_Pavard“, bet anketa neatpažinta (derinimui)
     local puslapiu = tonumber(html:match("Puslapis%s+%d+%s+iš%s+(%d+)"))
     local pradzios = {}
     for p in html:gmatch("()<article ") do pradzios[#pradzios + 1] = p end
@@ -1840,6 +1861,9 @@ function misijos.atpazinti(html)
                 a.id = straipsnis:match('^id="elComment_(%d+)"')
                 anketos[#anketos + 1] = a
             else
+                if turinys:find("Vardas_Pavard", 1, true) and #neatpazinta < 5 then
+                    neatpazinta[#neatpazinta + 1] = apkarpyti((misijos.tekstas(misijos.beCitatu(turinys)):gsub("%s+", " "))):sub(1, 200)
+                end
                 -- atsakymas: kurias anketas cituoja ir ką parašė
                 local savas = apkarpyti((misijos.tekstas(misijos.beCitatu(turinys)):gsub("%s+", " ")))
                 local busena = msVertinimas(savas)
@@ -1863,7 +1887,9 @@ function misijos.atpazinti(html)
             if a then anketos[#anketos + 1] = a end
         end
     end
-    return anketos, puslapiu, vertinimai
+    local vert = 0
+    for _ in pairs(vertinimai) do vert = vert + 1 end
+    return anketos, puslapiu, vertinimai, { straipsniu = dalys, anketu = #anketos, vertinimu = vert, neatpazinta = neatpazinta }
 end
 
 -- sujungia anketas: tas pats nickas + data = viena (pažymima, kiek kartų pateikta)
@@ -1925,11 +1951,24 @@ function misijos.parsiusti()
     local M = misijos
     if M.siunciama then return end
     M.siunciama, M.busena = true, "Siunčiama iš sarg.lt..."
+    M.derinimas = {}
     lua_thread.create(function()
-        local tmp = DUOMENU_APLANKAS .. "\\misijos_tmp.html"
+        -- parsiųsti puslapiai lieka config\prekeiviai\misijos_derinimas_N.html (derinimui; perrašomi kitą kartą)
         local function gauti(n)
-            local html = atnaujinimai.parsisiusti(msPuslapioUrl(n), tmp, true) and atnaujinimai.skaityti(tmp) or nil
-            os.remove(tmp)
+            local kelias = DUOMENU_APLANKAS .. "\\misijos_derinimas_" .. n .. ".html"
+            local url = msPuslapioUrl(n)
+            local pavyko = atnaujinimai.parsisiusti(url, kelias, true)
+            local html = pavyko and atnaujinimai.skaityti(kelias) or nil
+            local d = html and M.diagnostika(html, "psl. " .. n) or { saltinis = "psl. " .. n, klaida = "nepavyko parsiųsti" }
+            d.url, d.failas = url, html and ("config\\prekeiviai\\misijos_derinimas_" .. n .. ".html") or nil
+            if html then
+                local _, _, _, info = M.atpazinti(html)
+                d.info = info
+            end
+            M.derinimas[#M.derinimas + 1] = d
+            derinimas.rasyti(string.format("misijos %s: %s, %s B, title=%s, article=%s, commentContent=%s, Vardas_Pavard=%s, anketų=%s, %s",
+                d.saltinis, url, tostring(d.dydis), tostring(d.pavadinimas), tostring(d.straipsniu), tostring(d.turinio),
+                tostring(d.vardu), tostring(d.info and d.info.anketu), tostring(d.puslapis or d.klaida)))
             return html
         end
         local html = gauti(1)
@@ -1960,7 +1999,7 @@ function misijos.parsiusti()
         end
         M.siunciama = false
         if #visos == 0 then
-            M.busena = "Puslapyje anketų nerasta (gal reikia prisijungti prie svetainės). Gali įkelti iš failo."
+            M.busena = "Puslapyje anketų nerasta – žr. „Derinimas“ žemiau. Gali įkelti iš failo."
             klaida("Dienos misijos: anketų nerasta.")
             return
         end
@@ -1971,12 +2010,17 @@ end
 -- įkelia Ctrl+S išsaugotus puslapius: config\prekeiviai\misijos*.htm*
 function misijos.isFailu()
     local visos, failu, vertinimai = {}, 0, {}
-    local h, f = findFirstFile(DUOMENU_APLANKAS .. "\\misijos*.htm*")
+    misijos.derinimas = {}
+    local h, f = findFirstFile(DUOMENU_APLANKAS .. "\\*.htm*")
     while f do
-        local html = atnaujinimai.skaityti(DUOMENU_APLANKAS .. "\\" .. f)
+        local html = f:lower():find("misij", 1, true) and not f:lower():find("derinimas", 1, true)
+            and atnaujinimai.skaityti(DUOMENU_APLANKAS .. "\\" .. f) or nil
         if html then
             failu = failu + 1
-            local a, _, v = misijos.atpazinti(html)
+            local a, _, v, info = misijos.atpazinti(html)
+            local d = misijos.diagnostika(html, "failas")
+            d.failas, d.info = f, info
+            misijos.derinimas[#misijos.derinimas + 1] = d
             for _, x in ipairs(a) do visos[#visos + 1] = x end
             for k, x in pairs(v) do if not vertinimai[k] or tostring(x.kada) > tostring(vertinimai[k].kada) then vertinimai[k] = x end end
         end
@@ -1984,12 +2028,12 @@ function misijos.isFailu()
     end
     if h then findClose(h) end
     if failu == 0 then
-        misijos.busena = "Failų nerasta. Išsaugok temos puslapį (Ctrl+S) kaip moonloader\\config\\prekeiviai\\misijos.html"
+        misijos.busena = "Failų nerasta. Išsaugok temos puslapį (Ctrl+S) į moonloader\\config\\prekeiviai (failo pavadinime turi būti „misij“, pvz. misijos.html)"
         klaida("Dienos misijos: nerasta moonloader\\config\\prekeiviai\\misijos*.html.")
         return
     end
     if #visos == 0 then
-        misijos.busena = "Failuose anketų nerasta."
+        misijos.busena = "Failuose anketų nerasta – žr. „Derinimas“ žemiau."
         klaida("Dienos misijos: failuose anketų nerasta.")
         return
     end
@@ -2299,6 +2343,11 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.1", pavadinimas = "Dienos misijų derinimas", pakeitimai = {
+        "Dienos misijos: skiltis „Derinimas“ – kiekvienam parsiųstam puslapiui ar failui parodo, ką scriptas gavo: dydį, puslapio pavadinimą, kiek rasta įrašų, „Vardas_Pavardė“, „Puslapis X iš Y“, ar puslapis prašo prisijungti ar Cloudflare patikros, kiek atpažinta anketų ir kurios neatpažintos, puslapio pradžią. Mygtukas „Kopijuoti derinimą“; tas pats rašoma į žurnalą.",
+        "Parsiųsti puslapiai nebetrinami – lieka config\\prekeiviai\\misijos_derinimas_N.html.",
+        "„Įkelti iš failo“ dabar ima bet kurį .html failą config\\prekeiviai aplanke, kurio pavadinime yra „misij“ (pvz. naršyklės siūlomas „Dienos misija - Prekeivis ... .html“).",
+    } },
     { versija = "1.6.0", pavadinimas = "Dienos misijos", pakeitimai = {
         "Nauja skiltis „Dienos misijos“ (Prekeiviai): parsiunčia paskutinius sarg.lt temos „Dienos misija“ puslapius (arba įkelia Ctrl+S išsaugotus misijos*.html) ir iš kiekvienos anketos paima nicką, misijos datą (supranta 2026.12.05, 12 05, 12.06 ir pan.) ir nuotraukų nuorodas. Iš tavo atsakymų „Patvirtinta.“ su citatomis matosi, kurios anketos jau patvirtintos.",
         "„Tikrinti“ kiekvienai pasirinkto laikotarpio anketai paklausia serverio /dstatistika <nickas> <data> (veikia ir atsijungusiems): paketai -> procentai (kas 5 paketai – 1 %, daugiausia 10 % per dieną) ir tos dienos misija – katanos, pelnas, minutės su uniforma tikrinamos automatiškai, trečiadienio iškvietimai ir šeštadienio pardavimai – per /visidarbuotojai <data>; penktadienio km ir sekmadienio „vienu metu“ pažymimi „Tikrinti“ (reikia nuotraukos).",
@@ -3624,6 +3673,36 @@ TURINYS.misijos = function()
         TPilkas(string.format("Anketų: %d   Gauta: %s   Šaltinis: %s", #(D.anketos or {}), tostring(D.gauta), tostring(D.saltinis)))
     end
     if M.busena and not M.siunciama then T(M.busena, SPALVA_GELTONA) end
+    if M.derinimas and #M.derinimas > 0 and imgui.CollapsingHeader("Derinimas (ką scriptas gavo iš puslapio)##ms_der") then
+        local eilutes = {}
+        for _, d in ipairs(M.derinimas) do
+            eilutes[#eilutes + 1] = string.format("== %s%s", tostring(d.saltinis), d.url and (" – " .. d.url) or "")
+            if d.klaida then
+                eilutes[#eilutes + 1] = "Klaida: " .. d.klaida
+            else
+                eilutes[#eilutes + 1] = string.format("Dydis: %d B   Pavadinimas: %s", d.dydis, d.pavadinimas)
+                eilutes[#eilutes + 1] = string.format("<article>: %d   commentContent: %d   „Vardas_Pavard“: %d (JSON: %d)   citatų: %d   UTF-8 „ė“: %s",
+                    d.straipsniu, d.turinio, d.vardu, d.vardu2, d.citatu, d.utf8 and "taip" or "ne")
+                eilutes[#eilutes + 1] = string.format("%s   kanoninis: %s%s%s", d.puslapis, d.kanoninis,
+                    d.prisijungti and "   (yra „Prisijungti“)" or "", d.cloudflare and "   CLOUDFLARE PATIKRA!" or "")
+                if d.info then
+                    eilutes[#eilutes + 1] = string.format("Atpažinta: anketų %d, patvirtinimų %d", d.info.anketu, d.info.vertinimu)
+                    for _, n in ipairs(d.info.neatpazinta or {}) do eilutes[#eilutes + 1] = "  Neatpažinta: " .. n end
+                end
+                eilutes[#eilutes + 1] = "Puslapio pradžia: " .. tostring(d.pradzia)
+                if d.failas then eilutes[#eilutes + 1] = "Failas: " .. d.failas end
+            end
+        end
+        imgui.PushTextWrapPos(0)
+        for _, e in ipairs(eilutes) do
+            if e:sub(1, 2) == "==" then T(e, SPALVA_AKCENTAS) else TPilkas(e) end
+        end
+        imgui.PopTextWrapPos()
+        if imgui.SmallButton("Kopijuoti derinimą##ms_kd") then kopijavimas.kopijuoti(table.concat(eilutes, "\n"), "ms_kd") end
+        kopijavimas.uzuomina("ms_kd")
+        imgui.SameLine()
+        TPilkas("Parsiųsti puslapiai lieka config\\prekeiviai\\misijos_derinimas_N.html – gali man juos atsiųsti.")
+    end
     imgui.Separator()
 
     -- laikotarpis ir tikrinimas

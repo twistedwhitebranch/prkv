@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.1 – Dienos misijų derinimas
+- Dienos misijos: skiltis „Derinimas“ – kiekvienam parsiųstam puslapiui ar failui parodo, ką scriptas gavo: dydį, puslapio pavadinimą, kiek rasta įrašų, „Vardas_Pavardė“, „Puslapis X iš Y“, ar puslapis prašo prisijungti ar Cloudflare patikros, kiek atpažinta anketų ir kurios neatpažintos, puslapio pradžią. Mygtukas „Kopijuoti derinimą“; tas pats rašoma į žurnalą.
+- Parsiųsti puslapiai nebetrinami – lieka config\prekeiviai\misijos_derinimas_N.html.
+- „Įkelti iš failo“ dabar ima bet kurį .html failą config\prekeiviai aplanke, kurio pavadinime yra „misij“ (pvz. naršyklės siūlomas „Dienos misija - Prekeivis ... .html“).
+
 ## 1.6.0 – Dienos misijos
 - Nauja skiltis „Dienos misijos“ (Prekeiviai): parsiunčia paskutinius sarg.lt temos „Dienos misija“ puslapius (arba įkelia Ctrl+S išsaugotus misijos*.html) ir iš kiekvienos anketos paima nicką, misijos datą (supranta 2026.12.05, 12 05, 12.06 ir pan.) ir nuotraukų nuorodas. Iš tavo atsakymų „Patvirtinta.“ su citatomis matosi, kurios anketos jau patvirtintos.
 - „Tikrinti“ kiekvienai pasirinkto laikotarpio anketai paklausia serverio /dstatistika <nickas> <data> (veikia ir atsijungusiems): paketai -> procentai (kas 5 paketai – 1 %, daugiausia 10 % per dieną) ir tos dienos misija – katanos, pelnas, minutės su uniforma tikrinamos automatiškai, trečiadienio iškvietimai ir šeštadienio pardavimai – per /visidarbuotojai <data>; penktadienio km ir sekmadienio „vienu metu“ pažymimi „Tikrinti“ (reikia nuotraukos).

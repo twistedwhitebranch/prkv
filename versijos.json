@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.6.1",
+   "failas": "versijos/prekeiviai161.lua",
+   "pastaba": "Dienos misijų derinimas"
+  },
+  {
    "versija": "1.6.0",
    "failas": "versijos/prekeiviai160.lua",
    "pastaba": "Dienos misijos"
