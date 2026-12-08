@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.5 – Dienos misijų lentelė
+- Dienos misijos: stulpeliai „Paketai“ ir „%“ siauri (pagal skaičių plotį), visų stulpelių pločiai skaičiuojami pagal šriftą – pastaboms lieka daugiau vietos.
+
 ## 1.6.4 – Dienos misijų pataisymai
 - Dienos misijos: šiandienos anketos nebetikrinamos – serveris tos dienos statistiką įkelia tik po 23:59. Jos rodomos pilkai „šiandien – po 23:59“, į „Tikrinti“ skaičių neįeina, o rytoj patikrinamos įprastai.
 - Pastabos rodomos tvarkingai: kiekviena atskiroje eilutėje, trumpai (pvz. „serveris: Žaidėjas nerastas“), spalvos pagal svarbą, ilgos laužomos pagal stulpelio plotį; užvedus pelę – pilnas tekstas ir išsiųsta komanda. Stulpelių pločiai sutvarkyti – pastaboms daugiau vietos.

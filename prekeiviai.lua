@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.4")
+script_version("1.6.5")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2385,6 +2385,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.5", pavadinimas = "Dienos misijų lentelė", pakeitimai = {
+        "Dienos misijos: stulpeliai „Paketai“ ir „%“ siauri (pagal skaičių plotį), visų stulpelių pločiai skaičiuojami pagal šriftą – pastaboms lieka daugiau vietos.",
+    } },
     { versija = "1.6.4", pavadinimas = "Dienos misijų pataisymai", pakeitimai = {
         "Dienos misijos: šiandienos anketos nebetikrinamos – serveris tos dienos statistiką įkelia tik po 23:59. Jos rodomos pilkai „šiandien – po 23:59“, į „Tikrinti“ skaičių neįeina, o rytoj patikrinamos įprastai.",
         "Pastabos rodomos tvarkingai: kiekviena atskiroje eilutėje, trumpai (pvz. „serveris: Žaidėjas nerastas“), spalvos pagal svarbą, ilgos laužomos pagal stulpelio plotį; užvedus pelę – pilnas tekstas ir išsiųsta komanda. Stulpelių pločiai sutvarkyti – pastaboms daugiau vietos.",
@@ -3913,10 +3916,12 @@ TURINYS.misijos = function()
     lentelesStulpeliai(8, "##ms_st", true)
     do
         local plotis = imgui.GetWindowContentRegionWidth and imgui.GetWindowContentRegionWidth() or imgui.GetWindowWidth()
-        local ploc = { 95, 185, 70, 45, 115, 105 }
+        -- pločiai pagal tekstą (kad nepriklausytų nuo šrifto dydžio): skaičių stulpeliai siauri
+        local function w(t) return math.floor(imgui.CalcTextSize(t).x) + 18 end
+        local ploc = { w("12-08 Ant"), w("Vardas_Pavardenis_X"), w("Paketai"), w("10 %"), w("Neįvykdyta"), w("Patvirtinta") }
         local suma = 0
         for k, w in ipairs(ploc) do imgui.SetColumnWidth(k - 1, w) suma = suma + w end
-        imgui.SetColumnWidth(6, math.max(200, plotis - suma - 110))
+        imgui.SetColumnWidth(6, math.max(200, plotis - suma - w("1  2  3")))
     end
     TPilkas("Data") imgui.NextColumn()
     TPilkas("Nickas") imgui.NextColumn()
