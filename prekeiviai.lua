@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.8.1")
+script_version("1.8.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -110,7 +110,6 @@ local NUMATYTI_NUSTATYMAI = {
     respawnPaskutine = 0,
     respawnKas = "",
     misijosPuslapiu = 3,         -- kiek paskutinių dienos misijų temos puslapių siųstis
-    misijosAuto = true,          -- naujas (dar netikrintas) anketas tikrinti automatiškai
 }
 local nust = {}
 local nustatymaiPakeisti = false
@@ -1640,12 +1639,11 @@ local misijos = {
     duomenys = nil,       -- { anketos = { {raktas, nickas, data, dataTekstas, nuotraukos, autorius, irasyta, kartu, rankinis} }, gauta, saltinis, puslapiu }
     rezultatai = {},      -- [raktas] = { paketai, katanos, pelnas, uniforma, zole, heroinas, kokainas, iskv, pard, gauta, klaida }
     vyksta = nil, stabdyti = false, klaida = nil, busena = nil,
-    nuo = new.char[16](), iki = new.char[16](), paieska = new.char[32](),
-    vNickas = new.char[32](), vData = new.char[16](),
+    nuo = new.char[16](), iki = new.char[16](),
     tikPastabos = new.bool(false), visasIsNaujo = false,
     PAKETAI = 5, MAX_PROC = 10, MISIJA_PROC = 1,   -- įvykdyta dienos misija - +1 %
     PARDAVIMU_PUSLAPIU = 30,  -- /pardavimai <nickas>: daugiausia tiek puslapių po 20
-    bandyta = {},         -- [raktas] = true: automatiškai jau bandyta šią sesiją (kad nekartotų be galo)
+    bandyta = {},         -- [raktas] = { kartu, laikas }: kiek kartų automatiškai bandyta šią sesiją
     SAVAITE = { [0] = "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis" },
     ZENKLAI = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " },
 }
@@ -2219,7 +2217,7 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
         return
     end
     if #sarasas == 0 then
-        M.klaida = "Nėra ką tikrinti: visos laikotarpio anketos jau patikrintos (spausk „Tikrinti iš naujo“) arba anketų nėra."
+        M.klaida = "Nėra ką tikrinti: visos laikotarpio anketos jau patikrintos arba anketų nėra."
         return
     end
     if nust.dev then
@@ -2516,6 +2514,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.8.2", pavadinimas = "Tik automatinis tikrinimas", pakeitimai = {
+        "Dienos misijos: tikrinama visada automatiškai – išimti mygtukai „Tikrinti“, „Tikrinti iš naujo“, varnelė „Automatiškai“, rankinis „Pridėti ir tikrinti“ ir nicko paieška. Vietoj jų – „Patikrinta X / Y“. Jei serveris neatsakė, anketa automatiškai bandoma dar iki 2 kartų kas 5 min (stulpelyje – „bus bandoma“ / „nepavyko“).",
+    } },
     { versija = "1.8.1", pavadinimas = "Pardavimų puslapiai", pakeitimai = {
         "Dienos misijos: /pardavimai <nickas> verčiamas per visus puslapius (po 20, mygtukas „Toliau“), kol pasiekiami senesni nei misijos diena pardavimai – savaitgalio misijos patikrinamos pilnai, ne tik iš pirmo puslapio. Langas uždaromas „Uždaryti“, o ne „Toliau“.",
     } },
@@ -4058,7 +4059,7 @@ TURINYS.misijos = function()
     T("Dienos misijos", nil, true)
     imgui.PushTextWrapPos(0)
     TPilkas(string.format("Iš sarg.lt temos „Dienos misija“ paimamos anketos (nickas, misijos data, nuotraukos) ir tavo atsakymai "
-        .. "„Patvirtinta“. „Tikrinti“ kiekvienai anketai paklausia serverio %s <nickas> <data> (veikia ir atsijungusiems): "
+        .. "„Patvirtinta“. Kiekvienai praėjusios dienos anketai scriptas pats paklausia serverio %s <nickas> <data> (veikia ir atsijungusiems): "
         .. "paketai -> procentai (kas %d paketai – 1 %%, daugiausia %d %% per dieną) ir tos dienos misija (įvykdyta – +%d %%).",
         KOMANDOS.dstatistika:match("^(/%S+)"), M.PAKETAI, M.MAX_PROC, M.MISIJA_PROC))
     imgui.PopTextWrapPos()
@@ -4151,15 +4152,28 @@ TURINYS.misijos = function()
             if not M.rezultatai[a.raktas] or M.rezultatai[a.raktas].klaida then netikrinta = netikrinta + 1 end
         end
     end
-    -- automatinis tikrinimas: kai atsiranda naujų praėjusių dienų anketų be rezultato (po parsiuntimo ar po 23:59),
-    -- kiekviena bandoma tik kartą per sesiją (jei serveris neatsakė - liks „Tikrinti“ mygtukas)
-    if nust.misijosAuto and not uzimtas and not M.vyksta and not M.siunciama then
-        local naujos = false
+    -- tikrinama visada automatiškai: naujos praėjusių dienų anketos (po parsiuntimo, pakeitus laikotarpį ar po 23:59)
+    -- iškart; nepavykusios (serveris neatsakė ir pan.) - dar iki 2 kartų, kas 5 min.
+    if not uzimtas and not M.vyksta and not M.siunciama then
+        local dabarT, reikia = os.time(), false
         for _, a in ipairs(laik) do
-            if a.data < siandien and not M.rezultatai[a.raktas] and not M.bandyta[a.raktas] then naujos = true break end
+            if a.data < siandien then
+                local r, b = M.rezultatai[a.raktas], M.bandyta[a.raktas]
+                if (not r and not b) or (r and r.klaida and (not b or (b.kartu < 3 and dabarT - b.laikas >= 300))) then
+                    reikia = true
+                    break
+                end
+            end
         end
-        if naujos then
-            for _, a in ipairs(laik) do if a.data < siandien then M.bandyta[a.raktas] = true end end
+        if reikia then
+            for _, a in ipairs(laik) do
+                local r = M.rezultatai[a.raktas]
+                if a.data < siandien and (not r or r.klaida) then
+                    local b = M.bandyta[a.raktas] or { kartu = 0 }
+                    b.kartu, b.laikas = b.kartu + 1, dabarT
+                    M.bandyta[a.raktas] = b
+                end
+            end
             M.tikrinti(nuoT, ikiT)
         end
     end
@@ -4168,31 +4182,9 @@ TURINYS.misijos = function()
         imgui.SameLine()
         TPilkas(string.format("Tikrinama... %d / %d", M.vyksta.dabar, M.vyksta.viso))
     else
-        if spalvotasMygtukas(string.format("Tikrinti (%d)##ms_tikr", netikrinta), MYGTUKAS_ZALIAS) then M.tikrinti(nuoT, ikiT) end
-        if imgui.IsItemHovered() then uzuomina("Tikrinamos dar nepatikrintos laikotarpio anketos") end
-        imgui.SameLine()
-        if imgui.Button(string.format("Tikrinti iš naujo (%d)##ms_isn", senu)) then M.tikrinti(nuoT, ikiT, nil, true) end
-        imgui.SameLine()
-        TPilkas(string.format("apie %d s%s", math.ceil(senu * (math.max(PAUZE / 1000, 0.3) + 1.3)),
-            senu < #laik and string.format("   (šiandienos %d anketų – tik po 23:59)", #laik - senu) or ""))
+        TPilkas(string.format("Patikrinta %d / %d%s", senu - netikrinta, senu,
+            senu < #laik and string.format("   (šiandienos %d – bus patikrintos po 23:59)", #laik - senu) or ""))
     end
-    imgui.SameLine()
-    zymimasis("misijosAuto", "Automatiškai", "naujas anketas tikrinti pačiam")
-    -- rankinis tikrinimas
-    imgui.PushItemWidth(170)
-    imgui.InputText("##ms_vn", M.vNickas, ffi.sizeof(M.vNickas))
-    imgui.PopItemWidth()
-    imgui.SameLine()
-    imgui.PushItemWidth(100)
-    imgui.InputText("##ms_vd", M.vData, ffi.sizeof(M.vData))
-    imgui.PopItemWidth()
-    imgui.SameLine()
-    if imgui.Button("Pridėti ir tikrinti##ms_vb") and not uzimtas then
-        local raktas = M.prideti(skaityti(M.vNickas), skaityti(M.vData))
-        if raktas then M.tikrinti(nil, nil, raktas) end
-    end
-    imgui.SameLine()
-    TPilkas("Vardas_Pavardė ir data (MMMM-MM-DD) – jei anketoje klaida ar jos nėra")
     if M.klaida then
         imgui.PushTextWrapPos(0)
         T(M.klaida, SPALVA_RAUDONA)
@@ -4205,15 +4197,10 @@ TURINYS.misijos = function()
         return
     end
 
-    -- filtrai
-    imgui.PushItemWidth(170)
-    imgui.InputText("Ieškoti nicko##ms_ies", M.paieska, ffi.sizeof(M.paieska))
-    imgui.PopItemWidth()
-    imgui.SameLine()
+    -- filtras
     imgui.Checkbox("Tik su pastabomis / nepatvirtintos##ms_tp", M.tikPastabos)
 
     -- eilutės
-    local paieska = skaityti(M.paieska):lower()
     local eil, suv, suvTvarka = {}, {}, {}
     for _, a in ipairs(laik) do
         local siandienos = a.data >= siandien
@@ -4248,8 +4235,7 @@ TURINYS.misijos = function()
             s.procPak, s.procMis = s.procPak + x.procPak, s.procMis + x.procMis
             if x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
         end
-        local rodyti = (paieska == "" or k:find(paieska, 1, true))
-            and (not M.tikPastabos[0] or (#x.pastabos > 0 and not siandienos) or not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
+        local rodyti = (not M.tikPastabos[0] or (#x.pastabos > 0 and not siandienos) or not (a.vertinimas and a.vertinimas.busena == "patvirtinta"))
         if rodyti then eil[#eil + 1] = x end
     end
     table.sort(eil, function(p, q)
@@ -4339,8 +4325,15 @@ TURINYS.misijos = function()
             TPilkas((r and r.klaida) and "klaida" or "–") imgui.NextColumn()
             if x.siandienos then
                 TPilkas("po 23:59")
-            elseif not uzimtas and imgui.SmallButton("Tikrinti##ms_t1" .. i) then
-                M.tikrinti(nil, nil, a.raktas)
+            elseif r and r.klaida then
+                local b = M.bandyta[a.raktas]
+                TPilkas((b and b.kartu >= 3) and "nepavyko" or "bus bandoma")
+                if imgui.IsItemHovered() then
+                    uzuomina((b and b.kartu >= 3) and "Nepavyko 3 kartus – patikrink nicką anketoje (užvedus pelę ant pastabų – serverio atsakymas)"
+                        or "Nepavyko – automatiškai bus bandoma dar kartą po kelių minučių")
+                end
+            else
+                TPilkas("laukia")
             end
             imgui.NextColumn()
             TPilkas("–")

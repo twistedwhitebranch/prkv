@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.8.2 – Tik automatinis tikrinimas
+- Dienos misijos: tikrinama visada automatiškai – išimti mygtukai „Tikrinti“, „Tikrinti iš naujo“, varnelė „Automatiškai“, rankinis „Pridėti ir tikrinti“ ir nicko paieška. Vietoj jų – „Patikrinta X / Y“. Jei serveris neatsakė, anketa automatiškai bandoma dar iki 2 kartų kas 5 min (stulpelyje – „bus bandoma“ / „nepavyko“).
+
 ## 1.8.1 – Pardavimų puslapiai
 - Dienos misijos: /pardavimai <nickas> verčiamas per visus puslapius (po 20, mygtukas „Toliau“), kol pasiekiami senesni nei misijos diena pardavimai – savaitgalio misijos patikrinamos pilnai, ne tik iš pirmo puslapio. Langas uždaromas „Uždaryti“, o ne „Toliau“.
 

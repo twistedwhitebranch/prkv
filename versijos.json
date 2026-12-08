@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.8.2",
+   "failas": "versijos/prekeiviai182.lua",
+   "pastaba": "Tik automatinis tikrinimas"
+  },
+  {
    "versija": "1.8.1",
    "failas": "versijos/prekeiviai181.lua",
    "pastaba": "Pardavimų puslapiai"
