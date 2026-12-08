@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.8.0",
+   "failas": "versijos/prekeiviai180.lua",
+   "pastaba": "Savaitgalio misijos"
+  },
+  {
    "versija": "1.7.7",
    "failas": "versijos/prekeiviai177.lua",
    "pastaba": "Užuominų pataisymas"

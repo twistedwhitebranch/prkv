@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.7")
+script_version("1.8.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -55,6 +55,7 @@ local KONST = {}
 local KOMANDOS = {
     pardavimai      = "/visipardavimai",      -- "Paskutiniai pardavimai" langas (prekeivių pardavimai, 7 d.)
     visidarbuotojai = "/visidarbuotojai %s",  -- darbuotojai konkrečiai dienai (data MMMM-MM-DD)
+    pardavimaiZaidejo = "/pardavimai %s",     -- „Paskutiniai <nickas> pardavimai“ (tik ~15 paskutinių)
     dstatistika     = "/dstatistika %s %s",   -- darbuotojo statistika: nickas, data MMMM-MM-DD (veikia ir atsijungusiems)
 }
 
@@ -1643,6 +1644,7 @@ local misijos = {
     vNickas = new.char[32](), vData = new.char[16](),
     tikPastabos = new.bool(false), visasIsNaujo = false,
     PAKETAI = 5, MAX_PROC = 10, MISIJA_PROC = 1,   -- įvykdyta dienos misija - +1 %
+    PARDAVIMU_SARASE = 15,  -- /pardavimai <nickas> rodo tik tiek paskutinių pardavimų
     bandyta = {},         -- [raktas] = true: automatiškai jau bandyta šią sesiją (kad nekartotų be galo)
     SAVAITE = { [0] = "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis" },
     ZENKLAI = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " },
@@ -1666,14 +1668,60 @@ misijos.DIENOS = {
     [5] = { "50 km darbiniu transportu vienu metu", function()
         return nil, "tikrinti nuotraukose (2 nuotraukos)" end },
     [6] = { "Aptarnauti 3 klientus", function(r)
+        -- iš /pardavimai <nickas>: skirtingi tos dienos pirkėjai
+        if r.klientai then
+            local kas = table.concat(r.klientuSarasas or {}, ", ")
+            if r.klientai >= 3 then return true, string.format("klientų: %d (%s)", r.klientai, kas) end
+            if r.pardPilna then return false, string.format("klientų: %d – mažiau nei 3%s", r.klientai, kas ~= "" and (" (" .. kas .. ")") or "") end
+            return nil, string.format("/pardavimai matosi %d klientai, bet rodo tik paskutinius %d pardavimus – tikrinti nuotraukoje",
+                r.klientai, misijos.PARDAVIMU_SARASE)
+        end
         if not r.pard then return nil, "tikrinti /pardavimai nuotraukoje" end
         if r.pard < 3 then return false, string.format("pardavimų: %d – mažiau nei 3", r.pard) end
         return nil, string.format("pardavimų: %d – ar 3 skirtingi klientai, tikrinti /pardavimai", r.pard) end },
     [0] = { "Vienu metu parduoti 1000 g/mg", function(r)
+        -- iš /pardavimai <nickas>: didžiausias vienas tos dienos narkotikų pardavimas
+        if r.didziausias then
+            if r.didziausias >= 1000 then return true, string.format("vienu metu: %s (%s)", msSk(r.didziausias), tostring(r.didziausioPreke)) end
+            if r.pardPilna then return false, string.format("daugiausia vienu metu: %s – mažiau nei 1000", msSk(r.didziausias)) end
+            return nil, string.format("/pardavimai daugiausia vienu metu %s, bet rodo tik paskutinius %d pardavimus – tikrinti nuotraukoje",
+                msSk(r.didziausias), misijos.PARDAVIMU_SARASE)
+        end
         local m = math.max(r.zole or 0, r.heroinas or 0, r.kokainas or 0)
         if m < 1000 then return false, string.format("per dieną parduota daugiausia %s – mažiau nei 1000", msSk(m)) end
         return nil, string.format("per dieną iki %s g/mg – ar vienu metu, tikrinti /pardavimai", msSk(m)) end },
 }
+
+-- „Paskutiniai <nickas> pardavimai“ langas -> tos dienos klientai ir didžiausias vienas narkotikų pardavimas
+function misijos.pardavimuDuomenys(r, data, tekstas)
+    local visi, dienos = {}, {}
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        local e = pardavimai.atpazintiEilute(eil)
+        if e then
+            visi[#visi + 1] = e
+            if e.data:sub(1, 10) == data then dienos[#dienos + 1] = e end
+        end
+    end
+    if #visi == 0 then return end
+    local seniausia = visi[1].data
+    for _, e in ipairs(visi) do if e.data < seniausia then seniausia = e.data end end
+    -- sąrašas apima visą tą dieną, jei jame yra ir senesnių pardavimų arba jis ne pilnas
+    r.pardPilna = seniausia:sub(1, 10) < data or #visi < misijos.PARDAVIMU_SARASE
+    local matyti, klientai = {}, {}
+    local didz, didzPreke = 0, nil
+    for _, e in ipairs(dienos) do
+        local k = e.pirkejas:lower()
+        if not matyti[k] then matyti[k] = true klientai[#klientai + 1] = e.pirkejas end
+        local mazos = e.preke:lower()
+        if mazos:find("žol", 1, true) or e.preke:find("Žol", 1, true) or mazos:find("heroin", 1, true) or mazos:find("kokain", 1, true) then
+            local kiekis = tonumber(((e.preke:match("([%d%.,]+)") or ""):gsub("[%.,]", "")))
+            if kiekis and kiekis > didz then didz, didzPreke = kiekis, e.preke end
+        end
+    end
+    r.klientai, r.klientuSarasas = #klientai, klientai
+    r.didziausias, r.didziausioPreke = didz, didzPreke
+    r.pardavimuDienai = #dienos
+end
 
 function misijos.savaitesDiena(data)
     local t = datosLaikas(data or "")
@@ -2210,6 +2258,20 @@ function misijos.tikrinti(nuoT, ikiT, tikRaktas, isNaujo)
                 end
                 r.komanda = komanda
                 derinimas.rasyti(string.format("misijos: %s -> %s", komanda, r.klaida or ("paketai " .. tostring(r.paketai))))
+                -- šeštadienio (3 klientai) ir sekmadienio (1000 vienu metu) misijoms - /pardavimai <nickas>
+                local sd = M.savaitesDiena(a.data)
+                if not r.klaida and (sd == 6 or sd == 0) and not M.stabdyti then
+                    eiga.tekstas = string.format("Dienos misijos: /pardavimai %s", a.nickas)
+                    dzinutes.laukiama = { eile = {} }
+                    prieiga.pauze()
+                    siusti(string.format(KOMANDOS.pardavimaiZaidejo, a.nickas))
+                    local pd = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+                    if pd then
+                        M.pardavimuDuomenys(r, a.data, pd.tekstas)
+                        dzUzdaryti(pd)
+                    end
+                    if prieiga.klaida then prieiga.klaida = nil end   -- be /pardavimai prieigos - tiesiog liks „Tikrinti“
+                end
                 dzinutes.laukiama = nil
                 local dv = darbuotojai[a.data] and darbuotojai[a.data][a.nickas:lower()]
                 -- nėra sąraše (pvz. jau išėjo iš darbo) - paliekam nežinomą, kad nebūtų „neįvykdyta“ be pagrindo
@@ -2431,6 +2493,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.8.0", pavadinimas = "Savaitgalio misijos", pakeitimai = {
+        "Dienos misijos: šeštadienio (aptarnauti 3 klientus) ir sekmadienio (vienu metu parduoti 1000 g/mg) misijos tikrinamos per /pardavimai <nickas> – skaičiuojami skirtingi tos dienos pirkėjai ir didžiausias vienas narkotikų pardavimas. Kadangi /pardavimai rodo tik 15 paskutinių pardavimų, jei tos dienos dalis jau nebematoma ir sąlyga neįvykdyta – lieka „Tikrinti“ (su paaiškinimu).",
+    } },
     { versija = "1.7.7", pavadinimas = "Užuominų pataisymas", pakeitimai = {
         "Pataisyta: užuominose (užvedus pelę) ženklas „%“ virsdavo šiukšlėmis (pvz. „+1 00000009ridedamas“) – dabar rodomas teisingai visose skiltyse.",
     } },
