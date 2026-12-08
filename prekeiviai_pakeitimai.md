@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.6 – Ne imgur nuotraukos
+- Dienos misijos: randamos ir ne imgur nuotraukos (pvz. talpix.lt) – svečio puslapyje, kurį gauna scriptas, nuotrauka būna tik <img> be nuorodos, todėl dabar imamos visos spoilerio nuotraukos (src, data-src, srcset, Invision paveiksliukų tarpinis serveris).
+
 ## 1.7.5 – Patvirtinimų atpažinimas
 - Dienos misijos: „Patvirtinta“ atpažįstamas patikimiau – svečio puslapyje (taip temą gauna scriptas) įrašo ID gali būti kitoje vietoje, todėl jis ieškomas visame įrašo antraštėje, o jei jo nėra – citata susiejama su anketa pagal autorių ir įrašo laiką. Veikia ir kai patvirtinimas yra kitame puslapyje nei anketa.
 - „Atmesta“ nebeatpažįstama pagal žodį „netink...“ (galėjo pasitaikyti puslapio meniu tekste).

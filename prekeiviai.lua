@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.5")
+script_version("1.7.6")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1792,36 +1792,51 @@ local function msAnketa(html, autorius, irasyta)
     end
     local a = { nickas = nickas, dataTekstas = apkarpyti(dataT), autorius = autorius, irasyta = irasyta, nuotraukos = {} }
     a.data = misijos.data(dataT, apie)
-    -- nuotraukos: nuorodos (imgur ir pan.); išsaugotame puslapyje - vietinis failas, iš kurio vardo atkuriam imgur adresą
+    -- nuotraukos: imgur, talpix.lt ir kt. Ieškoma <a href>, <img src>, data-src ir srcset (svečio puslapyje, kurį gauna
+    -- scriptas, nuotrauka dažnai būna tik <img>, be nuorodos - ją aplink prideda tik naršyklės JavaScript).
+    -- Jei įraše yra spoileris - imam tik iš jo (kad nepakliūtų parašo nuorodos).
+    local sritis = {}
+    for sp in html:gmatch('ipsSpoiler_contents(.-)</div>%s*</div>') do sritis[#sritis + 1] = sp end
+    local kur = #sritis > 0 and table.concat(sritis, "\n") or html
     local matyta = {}
-    for href in html:gmatch('<a[^>]-href="([^"]+)"') do
-        local url = href:gsub("&amp;", "&")
-        local paveiksl = url:lower():match("%.png$") or url:lower():match("%.jpe?g$") or url:lower():match("%.gif$")
-            or url:lower():match("%.webp$")
+    local function prideti(url)
+        if not url or url == "" then return end
+        url = url:gsub("&amp;", "&")
+        -- Invision paveiksliukų tarpinis serveris: ...imageproxy.php?img=<užkoduotas adresas>&key=...
+        local prox = url:find("imageproxy", 1, true) and url:match("[%?&]img=([^&]+)")
+        if prox then url = prox:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end) end
+        local mazos = url:lower()
+        local paveiksl = mazos:match("%.png$") or mazos:match("%.jpe?g$") or mazos:match("%.gif$") or mazos:match("%.webp$")
+            or mazos:match("%.bmp$")
+        if mazos:match("^data:") then return end
         if not url:match("^https?://") then
             -- išsaugotame puslapyje vietoj adreso - failas "..._files/X0zFBli.png"; imgur ID - 7 simboliai
             local vardas = paveiksl and url:match("([%w%-_]+%.%a+)$")
             if vardas and vardas:match("^%w%w%w%w%w%w%w%.%a+$") then url = "https://i.imgur.com/" .. vardas
             elseif vardas then url = "failas: " .. vardas
-            else url = nil end
-        elseif url:find("index.php", 1, true) or not (url:find("imgur", 1, true) or paveiksl) then
-            url = nil
+            else return end
+        else
+            if mazos:find("index.php", 1, true) or mazos:find("/emoticons/", 1, true) or mazos:find("react_", 1, true) then return end
+            if mazos:find("sarg.lt", 1, true) and not mazos:find("/uploads/", 1, true) then return end
+            if not (mazos:find("imgur", 1, true) or paveiksl or #sritis > 0) then return end
         end
-        if url and not matyta[url] then matyta[url] = true a.nuotraukos[#a.nuotraukos + 1] = url end
+        if not matyta[url] then matyta[url] = true a.nuotraukos[#a.nuotraukos + 1] = url end
     end
-    for src in html:gmatch('<img[^>]-src="(https?://[^"]+)"') do
-        if (src:find("imgur", 1, true)) and not matyta[src] then matyta[src] = true a.nuotraukos[#a.nuotraukos + 1] = src end
+    for href in kur:gmatch('<a[^>]-href="([^"]+)"') do prideti(href) end
+    for zyme in kur:gmatch("<img[^>]*>") do
+        prideti(zyme:match('data%-src="([^"]+)"'))
+        prideti(zyme:match('%ssrc="([^"]+)"'))
+        local srcset = zyme:match('srcset="([^"]+)"')
+        if srcset then prideti(srcset:match("^%s*(%S+)")) end
     end
-    -- vėliau įkeliami paveiksliukai (data-src) - ir ne imgur, jei tai įkeltas failas
-    for src in html:gmatch('<img[^>]-data%-src="(https?://[^"]+)"') do
-        src = src:gsub("&amp;", "&")
-        if not matyta[src] and (src:find("imgur", 1, true) or src:find("/uploads/", 1, true)) then
-            matyta[src] = true
-            a.nuotraukos[#a.nuotraukos + 1] = src
+    -- jei toje pačioje vietoje yra ir imgur „i.imgur.com/X.png“, ir „imgur.com/X“ - paliekam tiesioginį
+    for k = #a.nuotraukos, 1, -1 do
+        local id = a.nuotraukos[k]:match("^https?://imgur%.com/(%w+)$")
+        if id then
+            for _, u in ipairs(a.nuotraukos) do
+                if u:find("i.imgur.com/" .. id, 1, true) then table.remove(a.nuotraukos, k) break end
+            end
         end
-    end
-    for src in html:gmatch('<img[^>]-src="(https?://[^"]+/uploads/[^"]+)"') do
-        if (src:find("imgur", 1, true)) and not matyta[src] then matyta[src] = true a.nuotraukos[#a.nuotraukos + 1] = src end
     end
     return a
 end
@@ -2411,6 +2426,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.6", pavadinimas = "Ne imgur nuotraukos", pakeitimai = {
+        "Dienos misijos: randamos ir ne imgur nuotraukos (pvz. talpix.lt) – svečio puslapyje, kurį gauna scriptas, nuotrauka būna tik <img> be nuorodos, todėl dabar imamos visos spoilerio nuotraukos (src, data-src, srcset, Invision paveiksliukų tarpinis serveris).",
+    } },
     { versija = "1.7.5", pavadinimas = "Patvirtinimų atpažinimas", pakeitimai = {
         "Dienos misijos: „Patvirtinta“ atpažįstamas patikimiau – svečio puslapyje (taip temą gauna scriptas) įrašo ID gali būti kitoje vietoje, todėl jis ieškomas visame įrašo antraštėje, o jei jo nėra – citata susiejama su anketa pagal autorių ir įrašo laiką. Veikia ir kai patvirtinimas yra kitame puslapyje nei anketa.",
         "„Atmesta“ nebeatpažįstama pagal žodį „netink...“ (galėjo pasitaikyti puslapio meniu tekste).",
