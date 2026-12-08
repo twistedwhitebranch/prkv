@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.6 – Dienos misijos +1 %
+- Dienos misijos: įvykdyta dienos misija prideda +1 % (prie procentų už paketus). Stulpelis „Dienos misija“ perkeltas prieš „%“; užvedus pelę ant procentų – kiek už paketus, kiek už misiją.
+- Suvestinėje – % iš viso ir „(paketai + misijos)“, „Kopijuoti suvestinę“ irgi rašo abu.
+
 ## 1.6.5 – Dienos misijų lentelė
 - Dienos misijos: stulpeliai „Paketai“ ir „%“ siauri (pagal skaičių plotį), visų stulpelių pločiai skaičiuojami pagal šriftą – pastaboms lieka daugiau vietos.
 

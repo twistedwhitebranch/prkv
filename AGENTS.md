@@ -32,7 +32,8 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
 - **Dienos misijos** (Prekeiviai): anketos iš sarg.lt temos (`<article>` -> `commentContent`, citatos `<blockquote>`
   išmetamos; atsakymai „Patvirtinta“ cituoja anketą per `data-ipsquote-contentcommentid`), tada `/dstatistika <nickas>
   <MMMM-MM-DD>` (veikia ir atsijungusiems): „Prekeivių: Paketai: N 0“ (pirmas skaičius – tos dienos), kas 5 paketai –
-  1 %, daugiausia 10 % per dieną. Savaitės misijos – `misijos.DIENOS`.
+  1 %, daugiausia 10 % per dieną; įvykdyta savaitės dienos misija – +1 % (`misijos.DIENOS`, `MISIJA_PROC`).
+  Šiandienos datos netikrinamos – serveris statistiką įkelia tik po 23:59.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 

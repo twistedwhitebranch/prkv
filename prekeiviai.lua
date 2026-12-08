@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.5")
+script_version("1.6.6")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1641,7 +1641,7 @@ local misijos = {
     nuo = new.char[16](), iki = new.char[16](), paieska = new.char[32](),
     vNickas = new.char[32](), vData = new.char[16](),
     tikPastabos = new.bool(false), visasIsNaujo = false,
-    PAKETAI = 5, MAX_PROC = 10,
+    PAKETAI = 5, MAX_PROC = 10, MISIJA_PROC = 1,   -- įvykdyta dienos misija - +1 %
     SAVAITE = { [0] = "Sekmadienis", "Pirmadienis", "Antradienis", "Trečiadienis", "Ketvirtadienis", "Penktadienis", "Šeštadienis" },
     ZENKLAI = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " },
 }
@@ -2385,6 +2385,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.6", pavadinimas = "Dienos misijos +1 %", pakeitimai = {
+        "Dienos misijos: įvykdyta dienos misija prideda +1 % (prie procentų už paketus). Stulpelis „Dienos misija“ perkeltas prieš „%“; užvedus pelę ant procentų – kiek už paketus, kiek už misiją.",
+        "Suvestinėje – % iš viso ir „(paketai + misijos)“, „Kopijuoti suvestinę“ irgi rašo abu.",
+    } },
     { versija = "1.6.5", pavadinimas = "Dienos misijų lentelė", pakeitimai = {
         "Dienos misijos: stulpeliai „Paketai“ ir „%“ siauri (pagal skaičių plotį), visų stulpelių pločiai skaičiuojami pagal šriftą – pastaboms lieka daugiau vietos.",
     } },
@@ -2491,7 +2495,7 @@ KONST.PAGRINDINIO_SKILTYS = {
     { "/rlogas",        "Pokalbių išrašas: scriptas perverčia visus puslapius pasirinktoms dienoms ir parodo viską vienoje vietoje "
                         .. "(nuo seniausios), su paieška, nicko filtru, „Kas kiek rašė“ ir kopijavimu." },
     { "Dienos misijos", "Iš sarg.lt temos – anketos ir tavo „Patvirtinta“, kiekvienai /dstatistika <nickas> <data>: paketai -> "
-                        .. "procentai (kas 5 – 1 %, iki 10 % per dieną) ir savaitės dienos misijos patikra." },
+                        .. "procentai (kas 5 – 1 %, iki 10 % per dieną) ir savaitės dienos misijos patikra (įvykdyta – +1 %)." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -3702,8 +3706,8 @@ TURINYS.misijos = function()
     imgui.PushTextWrapPos(0)
     TPilkas(string.format("Iš sarg.lt temos „Dienos misija“ paimamos anketos (nickas, misijos data, nuotraukos) ir tavo atsakymai "
         .. "„Patvirtinta“. „Tikrinti“ kiekvienai anketai paklausia serverio %s <nickas> <data> (veikia ir atsijungusiems): "
-        .. "paketai -> procentai (kas %d paketai – 1 %%, daugiausia %d %% per dieną) ir tos dienos misija.",
-        KOMANDOS.dstatistika:match("^(/%S+)"), M.PAKETAI, M.MAX_PROC))
+        .. "paketai -> procentai (kas %d paketai – 1 %%, daugiausia %d %% per dieną) ir tos dienos misija (įvykdyta – +%d %%).",
+        KOMANDOS.dstatistika:match("^(/%S+)"), M.PAKETAI, M.MAX_PROC, M.MISIJA_PROC))
     imgui.PopTextWrapPos()
     imgui.Separator()
 
@@ -3863,16 +3867,18 @@ TURINYS.misijos = function()
         if a.vertinimas and a.vertinimas.busena == "atmesta" then pastaba("atmesta forume", nil, SPALVA_RAUDONA) end
         local sd = M.savaitesDiena(a.data)
         if r and not r.klaida then
-            x.proc = M.procentai(r.paketai)
             x.misOk, x.misTekstas = M.DIENOS[sd][2](r)
+            x.procPak, x.procMis = M.procentai(r.paketai), x.misOk == true and M.MISIJA_PROC or 0
+            x.proc = x.procPak + x.procMis
         end
         -- suvestinė
         local k = a.nickas:lower()
         local s = suv[k]
-        if not s then s = { nickas = a.nickas, anketu = 0, paketai = 0, proc = 0, ivykdyta = 0, neivykdyta = 0, tikrinti = 0 } suv[k] = s suvTvarka[#suvTvarka + 1] = s end
+        if not s then s = { nickas = a.nickas, anketu = 0, paketai = 0, proc = 0, procPak = 0, procMis = 0, ivykdyta = 0, neivykdyta = 0, tikrinti = 0 } suv[k] = s suvTvarka[#suvTvarka + 1] = s end
         s.anketu = s.anketu + 1
         if x.proc then
             s.paketai, s.proc = s.paketai + (r.paketai or 0), s.proc + x.proc
+            s.procPak, s.procMis = s.procPak + x.procPak, s.procMis + x.procMis
             if x.misOk == true then s.ivykdyta = s.ivykdyta + 1 elseif x.misOk == false then s.neivykdyta = s.neivykdyta + 1 else s.tikrinti = s.tikrinti + 1 end
         end
         local rodyti = (paieska == "" or k:find(paieska, 1, true))
@@ -3889,21 +3895,23 @@ TURINYS.misijos = function()
     if imgui.CollapsingHeader(string.format("Suvestinė pagal darbuotoją (%d)##ms_suv", #suvTvarka)) then
         lentelesStulpeliai(6, "##ms_suvst", true)
         TPilkas("Nickas") imgui.NextColumn() TPilkas("Anketų") imgui.NextColumn() TPilkas("Paketų") imgui.NextColumn()
-        TPilkas("% už paketus") imgui.NextColumn() TPilkas("Misijos: įvykdyta / ne / tikrinti") imgui.NextColumn() imgui.NextColumn()
+        TPilkas("Dienos misijos: įvykdyta / ne / tikrinti") imgui.NextColumn() TPilkas("% (paketai + misijos)") imgui.NextColumn() imgui.NextColumn()
         imgui.Separator()
         for _, s in ipairs(suvTvarka) do
             T(s.nickas, SPALVA_AKCENTAS) imgui.NextColumn()
             T(tostring(s.anketu)) imgui.NextColumn()
             T(tostring(s.paketai)) imgui.NextColumn()
-            T(tostring(s.proc), s.proc > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
             T(string.format("%d / %d / %d", s.ivykdyta, s.neivykdyta, s.tikrinti)) imgui.NextColumn()
+            T(tostring(s.proc), s.proc > 0 and SPALVA_ZALIA or nil)
+            imgui.SameLine() TPilkas(string.format("(%d + %d)", s.procPak, s.procMis)) imgui.NextColumn()
             imgui.NextColumn()
         end
         stulpeliuPabaiga()
         if imgui.SmallButton("Kopijuoti suvestinę##ms_ks") then
             local t = { string.format("Dienos misijos %s - %s", nuoT, ikiT) }
             for _, s in ipairs(suvTvarka) do
-                t[#t + 1] = string.format("%s - %d %% už paketus (%d paketų), misijų įvykdyta: %d", s.nickas, s.proc, s.paketai, s.ivykdyta)
+                t[#t + 1] = string.format("%s - %d %% (paketai %d %% iš %d paketų, dienos misijos %d %%)", s.nickas, s.proc,
+                    s.procPak, s.paketai, s.procMis)
             end
             kopijavimas.kopijuoti(table.concat(t, "\n"), "ms_ks")
         end
@@ -3918,7 +3926,7 @@ TURINYS.misijos = function()
         local plotis = imgui.GetWindowContentRegionWidth and imgui.GetWindowContentRegionWidth() or imgui.GetWindowWidth()
         -- pločiai pagal tekstą (kad nepriklausytų nuo šrifto dydžio): skaičių stulpeliai siauri
         local function w(t) return math.floor(imgui.CalcTextSize(t).x) + 18 end
-        local ploc = { w("12-08 Ant"), w("Vardas_Pavardenis_X"), w("Paketai"), w("10 %"), w("Neįvykdyta"), w("Patvirtinta") }
+        local ploc = { w("12-08 Ant"), w("Vardas_Pavardenis_X"), w("Paketai"), w("Dienos misija"), w("11 %"), w("Patvirtinta") }
         local suma = 0
         for k, w in ipairs(ploc) do imgui.SetColumnWidth(k - 1, w) suma = suma + w end
         imgui.SetColumnWidth(6, math.max(200, plotis - suma - w("1  2  3")))
@@ -3926,8 +3934,8 @@ TURINYS.misijos = function()
     TPilkas("Data") imgui.NextColumn()
     TPilkas("Nickas") imgui.NextColumn()
     TPilkas("Paketai") imgui.NextColumn()
-    TPilkas("%") imgui.NextColumn()
     TPilkas("Dienos misija") imgui.NextColumn()
+    TPilkas("%") imgui.NextColumn()
     TPilkas("Forume") imgui.NextColumn()
     TPilkas("Pastabos") imgui.NextColumn()
     TPilkas("Nuotraukos") imgui.NextColumn()
@@ -3943,19 +3951,28 @@ TURINYS.misijos = function()
         imgui.NextColumn()
         if r and not r.klaida then
             T(tostring(r.paketai or 0)) imgui.NextColumn()
-            T(tostring(x.proc), x.proc > 0 and SPALVA_ZALIA or nil) imgui.NextColumn()
             if x.misOk == true then T("Įvykdyta", SPALVA_ZALIA)
             elseif x.misOk == false then T("Neįvykdyta", SPALVA_RAUDONA)
             else T("Tikrinti", SPALVA_GELTONA) end
-            if imgui.IsItemHovered() then imgui.SetTooltip(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)) end
+            if imgui.IsItemHovered() then
+                imgui.SetTooltip(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)
+                    .. (x.misOk == nil and "\n(+1 % pridedamas tik kai įvykdyta automatiškai patikrinama)" or ""))
+            end
+            imgui.NextColumn()
+            T(tostring(x.proc), x.proc > 0 and SPALVA_ZALIA or nil)
+            if imgui.IsItemHovered() then
+                imgui.SetTooltip(string.format("Paketai: %d -> %d %%%s\nDienos misija: %d %%", r.paketai or 0, x.procPak,
+                    x.procPak >= M.MAX_PROC and " (daugiausia)" or "", x.procMis))
+            end
         else
             TPilkas((r and r.klaida) and "klaida" or "–") imgui.NextColumn()
-            TPilkas("–") imgui.NextColumn()
             if x.siandienos then
                 TPilkas("po 23:59")
             elseif not uzimtas and imgui.SmallButton("Tikrinti##ms_t1" .. i) then
                 M.tikrinti(nil, nil, a.raktas)
             end
+            imgui.NextColumn()
+            TPilkas("–")
         end
         imgui.NextColumn()
         local v = a.vertinimas
