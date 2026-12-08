@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.2")
+script_version("1.7.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2026,7 +2026,7 @@ function misijos.parsiusti()
         end
         M.siunciama = false
         if #visos == 0 then
-            M.busena = "Puslapyje anketų nerasta – žr. „Derinimas“ žemiau. Gali įkelti iš failo."
+            M.busena = "Puslapyje anketų nerasta. Gali įkelti iš failo; priežastis matysi „Derinime“ (įjunk Dev režimą Nustatymuose)."
             klaida("Dienos misijos: anketų nerasta.")
             return
         end
@@ -2060,7 +2060,7 @@ function misijos.isFailu()
         return
     end
     if #visos == 0 then
-        misijos.busena = "Failuose anketų nerasta – žr. „Derinimas“ žemiau."
+        misijos.busena = "Failuose anketų nerasta; priežastis matysi „Derinime“ (įjunk Dev režimą Nustatymuose)."
         klaida("Dienos misijos: failuose anketų nerasta.")
         return
     end
@@ -2387,6 +2387,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.3", pavadinimas = "Derinimas – Dev režime", pakeitimai = {
+        "Dienos misijos: skiltis „Derinimas“ rodoma tik įjungus Dev režimą (Nustatymai).",
+    } },
     { versija = "1.7.2", pavadinimas = "Automatinis tikrinimas", pakeitimai = {
         "Dienos misijos: naujos praėjusių dienų anketos patikrinamos automatiškai – po „Parsiųsti temą“ / „Įkelti iš failo“, pakeitus laikotarpį ar po 23:59 (kai tos dienos statistika jau yra), nereikia spausti „Tikrinti“. Kiekviena anketa automatiškai bandoma kartą per sesiją; jei serveris neatsakė – lieka mygtukas „Tikrinti“. Išjungiama varnele „Automatiškai“.",
     } },
@@ -3938,7 +3941,7 @@ TURINYS.misijos = function()
         TPilkas(string.format("Anketų: %d   Gauta: %s   Šaltinis: %s", #(D.anketos or {}), tostring(D.gauta), tostring(D.saltinis)))
     end
     if M.busena and not M.siunciama then T(M.busena, SPALVA_GELTONA) end
-    if M.derinimas and #M.derinimas > 0 and imgui.CollapsingHeader("Derinimas (ką scriptas gavo iš puslapio)##ms_der") then
+    if nust.dev and M.derinimas and #M.derinimas > 0 and imgui.CollapsingHeader("Derinimas (ką scriptas gavo iš puslapio)##ms_der") then
         local eilutes = {}
         for _, d in ipairs(M.derinimas) do
             eilutes[#eilutes + 1] = string.format("== %s%s", tostring(d.saltinis), d.url and (" – " .. d.url) or "")

@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.3",
+   "failas": "versijos/prekeiviai173.lua",
+   "pastaba": "Derinimas – Dev režime"
+  },
+  {
    "versija": "1.7.2",
    "failas": "versijos/prekeiviai172.lua",
    "pastaba": "Automatinis tikrinimas"

@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.3 – Derinimas – Dev režime
+- Dienos misijos: skiltis „Derinimas“ rodoma tik įjungus Dev režimą (Nustatymai).
+
 ## 1.7.2 – Automatinis tikrinimas
 - Dienos misijos: naujos praėjusių dienų anketos patikrinamos automatiškai – po „Parsiųsti temą“ / „Įkelti iš failo“, pakeitus laikotarpį ar po 23:59 (kai tos dienos statistika jau yra), nereikia spausti „Tikrinti“. Kiekviena anketa automatiškai bandoma kartą per sesiją; jei serveris neatsakė – lieka mygtukas „Tikrinti“. Išjungiama varnele „Automatiškai“.
 
