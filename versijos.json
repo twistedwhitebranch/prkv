@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.5",
+   "failas": "versijos/prekeiviai175.lua",
+   "pastaba": "Patvirtinimų atpažinimas"
+  },
+  {
    "versija": "1.7.4",
    "failas": "versijos/prekeiviai174.lua",
    "pastaba": "Forumo būsena"

@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.4")
+script_version("1.7.5")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1827,11 +1827,25 @@ local function msAnketa(html, autorius, irasyta)
 end
 
 -- visas puslapis -> anketos, puslapių skaičius
+-- "2026-12-05T19:08:59Z" -> sekundės nuo 1970 (UTC, be laiko juostų)
+function misijos.utc(t)
+    local y, m, d, H, M, S = tostring(t or ""):match("^(%d+)%-(%d+)%-(%d+)T(%d+):(%d+):(%d+)")
+    if not y then return nil end
+    y, m, d = tonumber(y), tonumber(m), tonumber(d)
+    if m <= 2 then y = y - 1 end
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local doy = math.floor((153 * (m + (m > 2 and -3 or 9)) + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    local dienos = era * 146097 + doe - 719468
+    return dienos * 86400 + tonumber(H) * 3600 + tonumber(M) * 60 + tonumber(S)
+end
+
 -- atsakymas, cituojantis anketas: "Patvirtinta." / "Nepatvirtinta" / "Atmesta" ...
 local function msVertinimas(tekstas)
     local t = tekstas:lower()
     if t:find("nepatvirtint", 1, true) or t:find("atmest", 1, true) or t:find("neįskait", 1, true)
-            or t:find("neužskait", 1, true) or t:find("netink", 1, true) then
+            or t:find("neužskait", 1, true) then
         return "atmesta"
     end
     if t:find("patvirtint", 1, true) or t:find("įskaityt", 1, true) or t:find("užskaityt", 1, true) then return "patvirtinta" end
@@ -1885,7 +1899,10 @@ function misijos.atpazinti(html)
             local irasyta = straipsnis:match('<time datetime="([^"]+)"')
             local a = msAnketa(turinys, autorius and apkarpyti(autorius) or nil, irasyta)
             if a then
-                a.id = straipsnis:match('^id="elComment_(%d+)"')
+                -- įrašo ID: prisijungusiam id= eina pirmas, svečio puslapyje atributų tvarka gali būti kitokia
+                a.id = straipsnis:match('^[^>]-id="elComment_(%d+)"') or straipsnis:match('elComment_(%d+)')
+                    or straipsnis:match('data%-commentid="(%d+)"')
+                a.laikas = misijos.utc(irasyta)
                 anketos[#anketos + 1] = a
             else
                 if turinys:find("Vardas_Pavard", 1, true) and #neatpazinta < 5 then
@@ -1895,9 +1912,14 @@ function misijos.atpazinti(html)
                 local savas = apkarpyti((misijos.tekstas(misijos.beCitatu(turinys)):gsub("%s+", " ")))
                 local busena = msVertinimas(savas)
                 if busena then
-                    for cid in turinys:gmatch('data%-ipsquote%-contentcommentid="(%d+)"') do
-                        vertinimai[cid] = { busena = busena, kas = autorius and apkarpyti(autorius) or nil,
-                            kada = irasyta, tekstas = savas:sub(1, 200) }
+                    -- citata atpažįstama pagal cituoto įrašo ID, o jei jo nėra - pagal autorių ir įrašo laiką
+                    for zyme in turinys:gmatch("<blockquote[^>]*>") do
+                        local v = { busena = busena, kas = autorius and apkarpyti(autorius) or nil, kada = irasyta, tekstas = savas:sub(1, 200) }
+                        local cid = zyme:match('data%-ipsquote%-contentcommentid="(%d+)"')
+                        local vartotojas = zyme:match('data%-ipsquote%-username="([^"]+)"')
+                        local laikas = zyme:match('data%-ipsquote%-timestamp="(%d+)"')
+                        if cid then vertinimai[cid] = v end
+                        if vartotojas and laikas then vertinimai["u:" .. vartotojas:lower() .. "|" .. laikas] = v end
                     end
                 end
             end
@@ -1931,6 +1953,7 @@ function misijos.sujungti(senos, naujos)
             pagal[raktas] = x
             r[#r + 1] = x
         end
+        if a.vertinimas and (not x.vertinimas or tostring(a.vertinimas.kada) > tostring(x.vertinimas.kada)) then x.vertinimas = a.vertinimas end
         local naujas = not (a.id and x.ids[a.id])
         if a.id then x.ids[a.id] = true end
         if perkelti then
@@ -1954,7 +1977,8 @@ end
 local function msPritaikyti(anketos, saltinis, puslapiu, vertinimai)
     -- vertinimas (patvirtinta / atmesta) - pagal cituotą įrašo ID; vėlesnis atsakymas svarbesnis
     for _, a in ipairs(anketos) do
-        local v = a.id and vertinimai and vertinimai[a.id]
+        local v = vertinimai and ((a.id and vertinimai[a.id])
+            or (a.autorius and a.laikas and vertinimai["u:" .. a.autorius:lower() .. "|" .. a.laikas]))
         if v and (not a.vertinimas or tostring(v.kada) >= tostring(a.vertinimas.kada)) then a.vertinimas = v end
     end
     local D = misijos.duomenys or {}
@@ -2387,6 +2411,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.5", pavadinimas = "Patvirtinimų atpažinimas", pakeitimai = {
+        "Dienos misijos: „Patvirtinta“ atpažįstamas patikimiau – svečio puslapyje (taip temą gauna scriptas) įrašo ID gali būti kitoje vietoje, todėl jis ieškomas visame įrašo antraštėje, o jei jo nėra – citata susiejama su anketa pagal autorių ir įrašo laiką. Veikia ir kai patvirtinimas yra kitame puslapyje nei anketa.",
+        "„Atmesta“ nebeatpažįstama pagal žodį „netink...“ (galėjo pasitaikyti puslapio meniu tekste).",
+    } },
     { versija = "1.7.4", pavadinimas = "Forumo būsena", pakeitimai = {
         "Dienos misijos: stulpelyje „Forume“ vietoj brūkšnio rašoma „laukia“ – forume dar niekas neatsakė „Patvirtinta“ / „Atmesta“, cituodamas tą anketą (užvedus pelę – paaiškinimas).",
     } },
