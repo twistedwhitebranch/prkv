@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.6.2 – Dienos misijų pataisymas
+- Dienos misijos: pataisyta „anketų nerasta“ parsiunčiant temą – svečiui (taip puslapį gauna scriptas) sarg.lt įrašų tekstą žymi kitaip nei prisijungusiam, todėl įrašo tekstas dabar ieškomas keliais būdais, o neradus – imamas visas įrašas.
+- Derinime dar rodomas HTML prieš pirmą „Vardas_Pavardė“.
+
 ## 1.6.1 – Dienos misijų derinimas
 - Dienos misijos: skiltis „Derinimas“ – kiekvienam parsiųstam puslapiui ar failui parodo, ką scriptas gavo: dydį, puslapio pavadinimą, kiek rasta įrašų, „Vardas_Pavardė“, „Puslapis X iš Y“, ar puslapis prašo prisijungti ar Cloudflare patikros, kiek atpažinta anketų ir kurios neatpažintos, puslapio pradžią. Mygtukas „Kopijuoti derinimą“; tas pats rašoma į žurnalą.
 - Parsiųsti puslapiai nebetrinami – lieka config\prekeiviai\misijos_derinimas_N.html.

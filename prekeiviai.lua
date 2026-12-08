@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.6.1")
+script_version("1.6.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -1837,6 +1837,9 @@ function misijos.diagnostika(html, saltinis)
         utf8 = html:find("Vardas_Pavard\196\151", 1, true) ~= nil,
     }
     local kunas = html:match("<body.-$") or html
+    local beSkriptu = kunas:gsub("<script.-</script>", "")
+    local vp = beSkriptu:find("Vardas_Pavard", 1, true)
+    if vp then d.aplink = (beSkriptu:sub(math.max(1, vp - 400), vp + 80):gsub("%s+", " ")) end
     d.pradzia = apkarpyti((misijos.tekstas((kunas:gsub("<script.-</script>", ""):gsub("<style.-</style>", ""))):gsub("%s+", " "))):sub(1, 300)
     return d
 end
@@ -1850,8 +1853,14 @@ function misijos.atpazinti(html)
     local dalys = #pradzios
     for i, p in ipairs(pradzios) do
         local straipsnis = html:sub(p + 9, (pradzios[i + 1] or #html + 1) - 1)
-        local turinys = straipsnis:match('data%-role="commentContent"[^>]*>(.-)<div class="ipsItemControls"')
-            or straipsnis:match('data%-role="commentContent"[^>]*>(.*)')
+        -- prisijungusiam įrašo tekstas yra data-role="commentContent", svečiui (scriptas) markup'as kitoks,
+        -- todėl bandom kelis variantus, o jei nė vienas netinka - imam visą įrašą
+        local turinys = straipsnis:match('data%-role=["\']commentContent["\'][^>]*>(.-)<div class=["\']ipsItemControls')
+            or straipsnis:match('data%-role=["\']commentContent["\'][^>]*>(.*)')
+            or straipsnis:match('ipsType_richText[^>]*>(.-)<div class=["\']ipsItemControls')
+            or straipsnis:match('ipsType_richText[^>]*>(.*)')
+            or straipsnis:match('cPost_contentWrap[^>]*>(.*)')
+            or straipsnis
         if turinys then
             local autorius = straipsnis:match('cAuthorPane_author.-class="ipsType_break">(.-)</a>')
             autorius = autorius and autorius:gsub("<[^>]*>", "")
@@ -2343,6 +2352,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.6.2", pavadinimas = "Dienos misijų pataisymas", pakeitimai = {
+        "Dienos misijos: pataisyta „anketų nerasta“ parsiunčiant temą – svečiui (taip puslapį gauna scriptas) sarg.lt įrašų tekstą žymi kitaip nei prisijungusiam, todėl įrašo tekstas dabar ieškomas keliais būdais, o neradus – imamas visas įrašas.",
+        "Derinime dar rodomas HTML prieš pirmą „Vardas_Pavardė“.",
+    } },
     { versija = "1.6.1", pavadinimas = "Dienos misijų derinimas", pakeitimai = {
         "Dienos misijos: skiltis „Derinimas“ – kiekvienam parsiųstam puslapiui ar failui parodo, ką scriptas gavo: dydį, puslapio pavadinimą, kiek rasta įrašų, „Vardas_Pavardė“, „Puslapis X iš Y“, ar puslapis prašo prisijungti ar Cloudflare patikros, kiek atpažinta anketų ir kurios neatpažintos, puslapio pradžią. Mygtukas „Kopijuoti derinimą“; tas pats rašoma į žurnalą.",
         "Parsiųsti puslapiai nebetrinami – lieka config\\prekeiviai\\misijos_derinimas_N.html.",
@@ -3690,6 +3703,7 @@ TURINYS.misijos = function()
                     for _, n in ipairs(d.info.neatpazinta or {}) do eilutes[#eilutes + 1] = "  Neatpažinta: " .. n end
                 end
                 eilutes[#eilutes + 1] = "Puslapio pradžia: " .. tostring(d.pradzia)
+                if d.aplink then eilutes[#eilutes + 1] = "HTML prieš pirmą „Vardas_Pavard“: " .. d.aplink end
                 if d.failas then eilutes[#eilutes + 1] = "Failas: " .. d.failas end
             end
         end
