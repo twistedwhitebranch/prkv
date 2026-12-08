@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.7.7",
+   "failas": "versijos/prekeiviai177.lua",
+   "pastaba": "Užuominų pataisymas"
+  },
+  {
    "versija": "1.7.6",
    "failas": "versijos/prekeiviai176.lua",
    "pastaba": "Ne imgur nuotraukos"

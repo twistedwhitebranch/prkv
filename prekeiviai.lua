@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.7.6")
+script_version("1.7.7")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2337,6 +2337,11 @@ local function TPilkas(tekstas)
     imgui.TextDisabled((tostring(tekstas or ""):gsub("%%", "%%%%")))
 end
 
+-- SetTooltip tekstą laiko formato eilute: „%“ (pvz. „+1 %“) be šito virsta šiukšlėmis
+local function uzuomina(tekstas)
+    imgui.SetTooltip((tostring(tekstas or ""):gsub("%%", "%%%%")))
+end
+
 local function spalvotasMygtukas(tekstas, spalva, dydis)
     imgui.PushStyleColor(imgui.Col.Button, spalva)
     imgui.PushStyleColor(imgui.Col.ButtonHovered,
@@ -2416,9 +2421,9 @@ end
 function kopijavimas.uzuomina(raktas)
     if not imgui.IsItemHovered() then return end
     if kopijavimas.raktas == raktas and localClock() - kopijavimas.t < 1.5 then
-        imgui.SetTooltip("Nukopijuota!")
+        uzuomina("Nukopijuota!")
     else
-        imgui.SetTooltip("Spausk, kad nukopijuotum eilutę")
+        uzuomina("Spausk, kad nukopijuotum eilutę")
     end
 end
 
@@ -2426,6 +2431,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.7.7", pavadinimas = "Užuominų pataisymas", pakeitimai = {
+        "Pataisyta: užuominose (užvedus pelę) ženklas „%“ virsdavo šiukšlėmis (pvz. „+1 00000009ridedamas“) – dabar rodomas teisingai visose skiltyse.",
+    } },
     { versija = "1.7.6", pavadinimas = "Ne imgur nuotraukos", pakeitimai = {
         "Dienos misijos: randamos ir ne imgur nuotraukos (pvz. talpix.lt) – svečio puslapyje, kurį gauna scriptas, nuotrauka būna tik <img> be nuorodos, todėl dabar imamos visos spoilerio nuotraukos (src, data-src, srcset, Invision paveiksliukų tarpinis serveris).",
     } },
@@ -2696,13 +2704,13 @@ TURINYS.nustatymai = function()
             function() atnaujinimai.tikrinti(true, true) end)
     end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip("Kai pas tave tokia pati versija, bet kitas failas (pvz. įkeltas rankiniu būdu)")
+        uzuomina("Kai pas tave tokia pati versija, bet kitas failas (pvz. įkeltas rankiniu būdu)")
     end
     imgui.SameLine()
     TPilkas("v" .. tostring(thisScript().version) .. (atnaujinimai.busena and ("   " .. atnaujinimai.busena) or ""))
     if imgui.Button("Versijos pasirinkimas") and PRKV_VERSIJOS_ATIDARYTI then PRKV_VERSIJOS_ATIDARYTI() end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip("Įdiegti bet kurią ankstesnę versiją iš GitHub (taip pat /pmversija)")
+        uzuomina("Įdiegti bet kurią ankstesnę versiją iš GitHub (taip pat /pmversija)")
     end
     if PRKV_PRISEGTA then
         T("Versija v" .. PRKV_PRISEGTA .. " prisegta: automatiniai atnaujinimai jos nekeičia. Grįžti - pasirink naujausią.",
@@ -2890,7 +2898,7 @@ TURINYS.pardavimai = function()
     imgui.SameLine()
     TPilkas("(?)")
     if imgui.IsItemHovered() then
-        imgui.SetTooltip("Serverio /visipardavimai sąraše naujausi pardavimai viršuje, tad atsiradus naujam pardavimui\n"
+        uzuomina("Serverio /visipardavimai sąraše naujausi pardavimai viršuje, tad atsiradus naujam pardavimui\n"
             .. "visų kitų numeriai padidėja. Todėl pardavimą serverio sąraše ieškok pagal laiką, ne pagal numerį.")
     end
     imgui.SameLine()
@@ -2961,7 +2969,7 @@ TURINYS.pardavimai = function()
             else
                 T(P.busenosTekstas(e), spalva)
             end
-            if e.pastaba and imgui.IsItemHovered() then imgui.SetTooltip((e.pastaba:gsub("%%", "%%%%"))) end
+            if e.pastaba and imgui.IsItemHovered() then uzuomina((e.pastaba:gsub("%%", "%%%%"))) end
             imgui.NextColumn()
         end
     end
@@ -3149,7 +3157,7 @@ TURINYS.pliusai = function()
         if imgui.Selectable((isskl and "- " or "+ ") .. x.nickas .. "##pl_n" .. i, false) then
             P.isskleista[x.nickas] = not isskl or nil
         end
-        if imgui.IsItemHovered() then imgui.SetTooltip(isskl and "Paslėpti dienas" or "Rodyti dienas") end
+        if imgui.IsItemHovered() then uzuomina(isskl and "Paslėpti dienas" or "Rodyti dienas") end
         imgui.NextColumn()
         sk(s.iskv) sk(s.pard) sk(s.uniforma)
         sk(s.pi, SPALVA_ZALIA) sk(s.pp, SPALVA_ZALIA) sk(s.pm, SPALVA_ZALIA)
@@ -3167,7 +3175,7 @@ TURINYS.pliusai = function()
                     TPilkas(tostring(d.pard)) imgui.NextColumn()
                     TPilkas(string.format("%d / %d", d.uniforma, d.viso))
                     if imgui.IsItemHovered() then
-                        imgui.SetTooltip(d.vienasSkaicius and "Šiandienai serveris rodo tik vieną skaičių - imamas jis"
+                        uzuomina(d.vienasSkaicius and "Šiandienai serveris rodo tik vieną skaičių - imamas jis"
                             or string.format("Su darbine uniforma %d min, iš viso pražaista %d min", d.uniforma, d.viso))
                     end
                     imgui.NextColumn()
@@ -3176,7 +3184,7 @@ TURINYS.pliusai = function()
                     if tinka then TPilkas(pm > 0 and ("+" .. pm) or "0")
                     else T("neskaičiuojama", SPALVA_GELTONA) end
                     if not tinka and imgui.IsItemHovered() then
-                        imgui.SetTooltip(string.format("Tą dieną mažiau nei %d iškvietimai ir mažiau nei %d pardavimai", P.ISKV, P.PARD))
+                        uzuomina(string.format("Tą dieną mažiau nei %d iškvietimai ir mažiau nei %d pardavimai", P.ISKV, P.PARD))
                     end
                     imgui.NextColumn()
                     TPilkas(tostring(pi + pp + pm)) imgui.NextColumn()
@@ -3289,7 +3297,7 @@ local function dzSkiltis(Z)
         kopijavimas.kopijuoti(table.concat(t, "\n"), "dz_kv" .. Z.id)
     end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip(kopijavimas.raktas == "dz_kv" .. Z.id and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+        uzuomina(kopijavimas.raktas == "dz_kv" .. Z.id and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
             or "Visos eilutės su spalvų kodais, po vieną eilutėje (tuščios - tuščios)")
     end
     imgui.SameLine()
@@ -3304,14 +3312,14 @@ local function dzSkiltis(Z)
         end
     end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip("Pakeičia visas eilutes iškarpinės tekstu (po vieną eilutėje).\nServeryje niekas nepasikeis, kol nepaspausi „Išsaugoti“.")
+        uzuomina("Pakeičia visas eilutes iškarpinės tekstu (po vieną eilutėje).\nServeryje niekas nepasikeis, kol nepaspausi „Išsaugoti“.")
     end
     if Z ~= kitas and kitas.eilutes then
         imgui.SameLine()
         if imgui.Button("Perkelti iš " .. kitas.komanda .. "##dz_pk" .. Z.id) then
             for i, e in ipairs(Z.eilutes) do dzIrasyti(e.buf, kitas.eilutes[i] and ffi.string(kitas.eilutes[i].buf) or "") end
         end
-        if imgui.IsItemHovered() then imgui.SetTooltip("Įrašo " .. kitas.komanda .. " eilutes į šias (dar neišsaugo)") end
+        if imgui.IsItemHovered() then uzuomina("Įrašo " .. kitas.komanda .. " eilutes į šias (dar neišsaugo)") end
     end
     imgui.SameLine()
     imgui.Checkbox("Peržiūra##dz_pz" .. Z.id, Z.rodytiPerziura)
@@ -3378,7 +3386,7 @@ local function dzSkiltis(Z)
         end
         imgui.PopItemWidth()
         if imgui.IsItemHovered() then
-            imgui.SetTooltip("Kiekvieną kartą nuskaičius ar prieš išsaugant įsimenama, kas buvo serveryje.\n"
+            uzuomina("Kiekvieną kartą nuskaičius ar prieš išsaugant įsimenama, kas buvo serveryje.\n"
                 .. "Pasirinkus versiją jos eilutės įrašomos į laukelius – tada spausk „Išsaugoti“.")
         end
     end
@@ -3395,7 +3403,7 @@ local function dzSkiltis(Z)
                 if t:find("'", 1, true) then dzIrasyti(e.buf, (t:gsub("\\'", "."):gsub("'", "."))) end
             end
         end
-        if imgui.IsItemHovered() then imgui.SetTooltip("Pvz. 300'000€ ir 300\\'000€ -> 300.000€ (tik laukeliuose, tada spausk „Išsaugoti“)") end
+        if imgui.IsItemHovered() then uzuomina("Pvz. 300'000€ ir 300\\'000€ -> 300.000€ (tik laukeliuose, tada spausk „Išsaugoti“)") end
     end
 
     -- spalvos: paspaudus nukopijuojamas kodas
@@ -3415,7 +3423,7 @@ local function dzSkiltis(Z)
             kopijavimas.kopijuoti("{" .. hex .. "}", "dz_c" .. hex)
         end
         if imgui.IsItemHovered() then
-            imgui.SetTooltip(kopijavimas.raktas == "dz_c" .. hex and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+            uzuomina(kopijavimas.raktas == "dz_c" .. hex and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
                 or ("{" .. hex .. "} - spausk, kad nukopijuotum"))
         end
     end
@@ -3435,7 +3443,7 @@ local function dzSkiltis(Z)
         if Z.skiriasi and Z.skiriasi[e.nr] then
             T(e.nr .. ".", SPALVA_GELTONA)
             if imgui.IsItemHovered() then
-                imgui.SetTooltip("Serveryje kitaip nei įvesta (laukelyje paliktas įvestas tekstas).\nĮvesta: " .. Z.skiriasi[e.nr]
+                uzuomina("Serveryje kitaip nei įvesta (laukelyje paliktas įvestas tekstas).\nĮvesta: " .. Z.skiriasi[e.nr]
                     .. "\nServeryje: " .. (e.tekstas ~= "" and e.tekstas or "(tuščia)"))
             end
         elseif pakeista then
@@ -3460,13 +3468,13 @@ local function dzSkiltis(Z)
         imgui.SameLine()
         if imgui.SmallButton("Kop.##dz_k" .. Z.id .. i) then kopijavimas.kopijuoti(dabar, "dz_k" .. Z.id .. i) end
         if imgui.IsItemHovered() then
-            imgui.SetTooltip(kopijavimas.raktas == "dz_k" .. Z.id .. i and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+            uzuomina(kopijavimas.raktas == "dz_k" .. Z.id .. i and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
                 or "Kopijuoti eilutę su spalvų kodais")
         end
         if pakeista then
             imgui.SameLine()
             if imgui.SmallButton("Atstatyti##dz_a" .. Z.id .. i) then dzIrasyti(e.buf, e.tekstas) end
-            if imgui.IsItemHovered() then imgui.SetTooltip("Grąžinti tai, kas dabar serveryje") end
+            if imgui.IsItemHovered() then uzuomina("Grąžinti tai, kas dabar serveryje") end
         end
         -- kas buvo prieš paskutinį išsaugojimą
         local buvusi = Z.buvusios and Z.buvusios[e.nr]
@@ -3485,7 +3493,7 @@ local function dzSkiltis(Z)
             imgui.SameLine()
             T(string.format("%d/%d", ilgis, dzinutes.MAX_ILGIS), ilgis > dzinutes.MAX_ILGIS and SPALVA_RAUDONA or SPALVA_GELTONA)
             if imgui.IsItemHovered() then
-                imgui.SetTooltip(string.format("Ilgis su spalvų kodais ir tarpais. Daugiau nei %d simb. eilutę serveris ištrina.", dzinutes.MAX_ILGIS))
+                uzuomina(string.format("Ilgis su spalvų kodais ir tarpais. Daugiau nei %d simb. eilutę serveris ištrina.", dzinutes.MAX_ILGIS))
             end
         end
     end
@@ -3600,7 +3608,7 @@ TURINYS.rlogas = function()
         kopijavimas.kopijuoti(table.concat(t, "\n"), "rl_kv")
     end
     if imgui.IsItemHovered() then
-        imgui.SetTooltip(kopijavimas.raktas == "rl_kv" and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
+        uzuomina(kopijavimas.raktas == "rl_kv" and localClock() - kopijavimas.t < 1.5 and "Nukopijuota!"
             or string.format("Kopijuoja rodomas žinutes (%d) nuo seniausios", #rodomi))
     end
 
@@ -3939,7 +3947,7 @@ function vaizdai.piesti()
                 imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(0, (vieta.x - w) / 2))
                 imgui.Image(tex, imgui.ImVec2(w, h))
                 if imgui.IsItemHovered() then
-                    imgui.SetTooltip(string.format("%d x %d, rodoma %d %%\n%s", v.plotis, v.aukstis, math.floor(mast * 100 + 0.5), url))
+                    uzuomina(string.format("%d x %d, rodoma %d %%\n%s", v.plotis, v.aukstis, math.floor(mast * 100 + 0.5), url))
                 end
             end
         end
@@ -3973,7 +3981,7 @@ TURINYS.misijos = function()
         imgui.SameLine()
         if imgui.Button("Įkelti iš failo##ms_fail") then M.isFailu() end
         if imgui.IsItemHovered() then
-            imgui.SetTooltip("Jei sarg.lt nepasiekiamas: atsidaryk temos puslapį naršyklėje, Ctrl+S\n"
+            uzuomina("Jei sarg.lt nepasiekiamas: atsidaryk temos puslapį naršyklėje, Ctrl+S\n"
                 .. "ir išsaugok kaip moonloader\\config\\prekeiviai\\misijos.html (kitą puslapį - misijos2.html ir t.t.)")
         end
         if nust.dev then
@@ -4070,7 +4078,7 @@ TURINYS.misijos = function()
         TPilkas(string.format("Tikrinama... %d / %d", M.vyksta.dabar, M.vyksta.viso))
     else
         if spalvotasMygtukas(string.format("Tikrinti (%d)##ms_tikr", netikrinta), MYGTUKAS_ZALIAS) then M.tikrinti(nuoT, ikiT) end
-        if imgui.IsItemHovered() then imgui.SetTooltip("Tikrinamos dar nepatikrintos laikotarpio anketos") end
+        if imgui.IsItemHovered() then uzuomina("Tikrinamos dar nepatikrintos laikotarpio anketos") end
         imgui.SameLine()
         if imgui.Button(string.format("Tikrinti iš naujo (%d)##ms_isn", senu)) then M.tikrinti(nuoT, ikiT, nil, true) end
         imgui.SameLine()
@@ -4216,10 +4224,10 @@ TURINYS.misijos = function()
         local a, r = x.a, x.r
         local sd = M.savaitesDiena(a.data)
         T(a.data:sub(6)) imgui.SameLine() TPilkas(M.SAVAITE[sd]:sub(1, 3))
-        if imgui.IsItemHovered() then imgui.SetTooltip(M.SAVAITE[sd] .. ": " .. M.DIENOS[sd][1] .. "\nAnketoje: „" .. tostring(a.dataTekstas) .. "“") end
+        if imgui.IsItemHovered() then uzuomina(M.SAVAITE[sd] .. ": " .. M.DIENOS[sd][1] .. "\nAnketoje: „" .. tostring(a.dataTekstas) .. "“") end
         imgui.NextColumn()
         T(a.nickas, SPALVA_AKCENTAS)
-        if a.autorius and a.autorius:lower() ~= a.nickas:lower() and imgui.IsItemHovered() then imgui.SetTooltip("Forume parašė: " .. a.autorius) end
+        if a.autorius and a.autorius:lower() ~= a.nickas:lower() and imgui.IsItemHovered() then uzuomina("Forume parašė: " .. a.autorius) end
         imgui.NextColumn()
         if r and not r.klaida then
             T(tostring(r.paketai or 0)) imgui.NextColumn()
@@ -4227,13 +4235,13 @@ TURINYS.misijos = function()
             elseif x.misOk == false then T("Neįvykdyta", SPALVA_RAUDONA)
             else T("Tikrinti", SPALVA_GELTONA) end
             if imgui.IsItemHovered() then
-                imgui.SetTooltip(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)
+                uzuomina(M.DIENOS[sd][1] .. "\n" .. tostring(x.misTekstas)
                     .. (x.misOk == nil and "\n(+1 % pridedamas tik kai įvykdyta automatiškai patikrinama)" or ""))
             end
             imgui.NextColumn()
             T(tostring(x.proc), x.proc > 0 and SPALVA_ZALIA or nil)
             if imgui.IsItemHovered() then
-                imgui.SetTooltip(string.format("Paketai: %d -> %d %%%s\nDienos misija: %d %%", r.paketai or 0, x.procPak,
+                uzuomina(string.format("Paketai: %d -> %d %%%s\nDienos misija: %d %%", r.paketai or 0, x.procPak,
                     x.procPak >= M.MAX_PROC and " (daugiausia)" or "", x.procMis))
             end
         else
@@ -4250,11 +4258,11 @@ TURINYS.misijos = function()
         local v = a.vertinimas
         if v then
             T(v.busena == "patvirtinta" and "Patvirtinta" or "Atmesta", v.busena == "patvirtinta" and SPALVA_ZALIA or SPALVA_RAUDONA)
-            if imgui.IsItemHovered() then imgui.SetTooltip(string.format("%s, %s:\n%s", tostring(v.kas), tostring(v.kada):gsub("T", " "):gsub("Z", ""), tostring(v.tekstas))) end
+            if imgui.IsItemHovered() then uzuomina(string.format("%s, %s:\n%s", tostring(v.kas), tostring(v.kada):gsub("T", " "):gsub("Z", ""), tostring(v.tekstas))) end
         else
             TPilkas(a.rankinis and "ranka" or "laukia")
             if imgui.IsItemHovered() then
-                imgui.SetTooltip(a.rankinis and "Pridėta rankiniu būdu – forume šios anketos nėra"
+                uzuomina(a.rankinis and "Pridėta rankiniu būdu – forume šios anketos nėra"
                     or "Forume dar niekas neatsakė „Patvirtinta“ ar „Atmesta“, cituodamas šią anketą")
             end
         end
@@ -4288,13 +4296,13 @@ TURINYS.misijos = function()
                     vaizdai.atidaryti(a.nuotraukos, j, a.nickas .. " – " .. a.data)
                 end
                 if imgui.IsItemHovered() then
-                    imgui.SetTooltip(u .. "\nKairys – peržiūrėti meniu, dešinys – kopijuoti nuorodą, vidurinis – atidaryti naršyklėje")
+                    uzuomina(u .. "\nKairys – peržiūrėti meniu, dešinys – kopijuoti nuorodą, vidurinis – atidaryti naršyklėje")
                 end
                 if imgui.IsItemClicked(1) then kopijavimas.kopijuoti(u, "ms_n" .. i .. "_" .. j) end
                 if imgui.IsItemClicked(2) then misijos.atidarytiNarsykleje(u) end
             else
                 TPilkas(j .. "?")
-                if imgui.IsItemHovered() then imgui.SetTooltip(u .. "\n(adresas nežinomas - įkelta iš išsaugoto failo)") end
+                if imgui.IsItemHovered() then uzuomina(u .. "\n(adresas nežinomas - įkelta iš išsaugoto failo)") end
             end
         end
         imgui.NextColumn()
@@ -4561,7 +4569,7 @@ imgui.OnFrame(function() return ui.atidarytas[0] end, function()
         local tekstas = "* " .. n.tekstas
         imgui.SetCursorPosX(math.max(8, (imgui.GetWindowWidth() - imgui.CalcTextSize(tekstas).x) / 2))
         T(tekstas, KONST.STATUSO_SPALVOS[n.tipas] or SPALVA_ZALIA)
-        if imgui.IsItemHovered() then imgui.SetTooltip("Spausk, kad atidarytum Statusą") end
+        if imgui.IsItemHovered() then uzuomina("Spausk, kad atidarytum Statusą") end
         if imgui.IsItemClicked() then ui.skirtukas = "statusas" end
     else
         local paraso = "Pagaminta xrm :)"

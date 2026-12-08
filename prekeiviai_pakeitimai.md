@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.7.7 – Užuominų pataisymas
+- Pataisyta: užuominose (užvedus pelę) ženklas „%“ virsdavo šiukšlėmis (pvz. „+1 00000009ridedamas“) – dabar rodomas teisingai visose skiltyse.
+
 ## 1.7.6 – Ne imgur nuotraukos
 - Dienos misijos: randamos ir ne imgur nuotraukos (pvz. talpix.lt) – svečio puslapyje, kurį gauna scriptas, nuotrauka būna tik <img> be nuorodos, todėl dabar imamos visos spoilerio nuotraukos (src, data-src, srcset, Invision paveiksliukų tarpinis serveris).
 
