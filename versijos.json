@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.8.1",
+   "failas": "versijos/prekeiviai181.lua",
+   "pastaba": "Pardavimų puslapiai"
+  },
+  {
    "versija": "1.8.0",
    "failas": "versijos/prekeiviai180.lua",
    "pastaba": "Savaitgalio misijos"

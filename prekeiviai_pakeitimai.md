@@ -1,7 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.8.1 – Pardavimų puslapiai
+- Dienos misijos: /pardavimai <nickas> verčiamas per visus puslapius (po 20, mygtukas „Toliau“), kol pasiekiami senesni nei misijos diena pardavimai – savaitgalio misijos patikrinamos pilnai, ne tik iš pirmo puslapio. Langas uždaromas „Uždaryti“, o ne „Toliau“.
+
 ## 1.8.0 – Savaitgalio misijos
-- Dienos misijos: šeštadienio (aptarnauti 3 klientus) ir sekmadienio (vienu metu parduoti 1000 g/mg) misijos tikrinamos per /pardavimai <nickas> – skaičiuojami skirtingi tos dienos pirkėjai ir didžiausias vienas narkotikų pardavimas. Kadangi /pardavimai rodo tik 15 paskutinių pardavimų, jei tos dienos dalis jau nebematoma ir sąlyga neįvykdyta – lieka „Tikrinti“ (su paaiškinimu).
+- Dienos misijos: šeštadienio (aptarnauti 3 klientus) ir sekmadienio (vienu metu parduoti 1000 g/mg) misijos tikrinamos per /pardavimai <nickas> – skaičiuojami skirtingi tos dienos pirkėjai ir didžiausias vienas narkotikų pardavimas. 
 
 ## 1.7.7 – Užuominų pataisymas
 - Pataisyta: užuominose (užvedus pelę) ženklas „%“ virsdavo šiukšlėmis (pvz. „+1 00000009ridedamas“) – dabar rodomas teisingai visose skiltyse.
