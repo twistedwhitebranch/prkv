@@ -29,13 +29,15 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   įvedimas; `/dzinute2` dar rango pasirinkimas), **/rlogas** (kiekvienai dienai `/rlogas <data>`, verčia puslapius;
   paskutinis puslapis – mygtukas „Atgal“ vietoj „Toliau“), **Reklama** ir **Respawn** (`automatai` modulis:
   racijoje parašius raktinį žodį – komanda, cooldown 1–15 min, per cooldown atsakymas į `/r` ne dažniau nei kas 20 s).
-- **Dienos misijos** (Prekeiviai): anketos iš sarg.lt temos (`<article>` -> `commentContent`, citatos `<blockquote>`
-  išmetamos; atsakymai „Patvirtinta“ cituoja anketą per `data-ipsquote-contentcommentid`), tada `/dstatistika <nickas>
-  <MMMM-MM-DD>` (veikia ir atsijungusiems): „Prekeivių: Paketai: N 0“ (pirmas skaičius – tos dienos), kas 5 paketai –
-  1 %, daugiausia 10 % per dieną; įvykdyta savaitės dienos misija – +1 % (`misijos.DIENOS`, `MISIJA_PROC`).
-  Šiandienos datos netikrinamos – serveris statistiką įkelia tik po 23:59.
-  Paketai skaičiuojami ir darbuotojams be anketos (`misijos.nepildziusieji`, raktas `n:<nickas>|<data>`, darbuotojai iš
-  `/visidarbuotojai <data>`); jų misija nevertinama („–“, į suvestinės misijų skaičius neįeina), forume – „Nepildyta“.
+- **Dienos misijos** (Prekeiviai): anketos iš sarg.lt temos (`<article>` -> įrašo tekstas; svečio puslapyje
+  `commentContent` nėra, todėl ieškoma keliais būdais; citatos `<blockquote>` išmetamos; atsakymai „Patvirtinta“
+  cituoja anketą per `data-ipsquote-contentcommentid` arba autorių + laiką), tada `/dstatistika <nickas> <MMMM-MM-DD>`
+  (veikia ir atsijungusiems) – tik savaitės dienos misijai (`misijos.DIENOS`, įvykdyta – +1 %, `MISIJA_PROC`).
+  Savaitgaliui – `/pardavimai <nickas>` (po 20, „Toliau“ = 2 mygtukas, sąrašo eilutė 0). Šiandienos datos
+  netikrinamos – serveris statistiką įkelia tik po 23:59. Tikrinama tik automatiškai.
+- **Paketai** (Prekeiviai): visų darbuotojų paketai – `/visidarbuotojai <data>` (`misijos.darbuotojai`, bendras
+  podėlis), tada kiekvienam žaidusiam `/dstatistika` (`misijos.uzklausti`, kuris paketus įrašo ir į
+  `paketai.rezultatai`). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Pliusuose – stulpeliai „+ paketai“ ir „+ misijos“.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 

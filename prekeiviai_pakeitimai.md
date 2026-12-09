@@ -1,5 +1,10 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.11.0 – Paketai
+- Nauja skiltis „Paketai“ (Prekeiviai): visų darbuotojų paketai pasirinktame laikotarpyje, nesvarbu, ar pildė dienos misijos anketą. Kiekvienai praėjusiai dienai /visidarbuotojai <data>, kiekvienam tą dieną žaidusiam – /dstatistika (nežaidusiems – 0 be užklausos). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Lentelė: nickas, paketų, %, paspaudus – kiekviena diena; „Kopijuoti“. Tikrinama automatiškai fone, nepavykę – dar 2 kartus kas 5 min.
+- Dienos misijos: paketai nebeskaičiuojami (jie – Paketų skiltyje), nepildžiusieji nebe rodomi; % stulpelis – tik +1 už įvykdytą misiją. Abi skiltys naudoja tuos pačius /dstatistika ir /visidarbuotojai rezultatus, tad tas pats neklausiama dukart.
+- Pliusai: vietoj vieno „+ misijos“ – du stulpeliai: „+ paketai“ (iš Paketų skilties) ir „+ misijos“ (+1 už įvykdytą dienos misiją). Seni paketų duomenys perkelti automatiškai.
+
 ## 1.10.1 – Nepildytos dienos
 - Dienos misijos: kai darbuotojas tos dienos anketos nepildė, prie misijos rodomas pilkas „–“ (ne „Neįvykdyta“), o suvestinėje ta diena neįeina į „įvykdyta / ne / tikrinti“. Paketai skaičiuojami kaip ir anksčiau.
 
