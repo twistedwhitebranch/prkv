@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.3")
+script_version("1.12.4")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -58,7 +58,6 @@ local KOMANDOS = {
     pardavimaiZaidejo = "/pardavimai %s",     -- „Paskutiniai <nickas> pardavimai“ (po 20, „Toliau“)
     dstatistika     = "/dstatistika %s %s",   -- darbuotojo statistika: nickas, data MMMM-MM-DD (veikia ir atsijungusiems)
     statistika      = "/statistika %s",       -- „Statistika“: ką visas darbas pardavė tą dieną (data MMMM-MM-DD)
-    ispejimai       = "/ispejimai %s",        -- „Įspėjimai“: darbuotojo įspėjimai (nickas)
 }
 
 -- Pauzė tarp komandų (ms), kad neišmestų už flood.
@@ -78,7 +77,7 @@ local FAILAI = {
     dzinutes    = DUOMENU_APLANKAS .. "\\dzinutes.json",     -- /dzinute, /dzinute2 ankstesnės versijos
     misijos     = DUOMENU_APLANKAS .. "\\misijos.json",      -- dienos misijų anketos ir /dstatistika rezultatai
     paketai     = DUOMENU_APLANKAS .. "\\paketai.json",      -- visų darbuotojų paketai pagal dieną
-    apzvalga    = DUOMENU_APLANKAS .. "\\apzvalga.json",     -- savaitės apžvalga: /statistika ir /ispejimai
+    apzvalga    = DUOMENU_APLANKAS .. "\\apzvalga.json",     -- savaitės apžvalga: /statistika
     atnaujinta  = DUOMENU_APLANKAS .. "\\atnaujinta.txt",   -- po atnaujinimo: iš kurios versijos
 }
 
@@ -602,10 +601,9 @@ function pardavimai.atsitiktiniai()
     return r
 end
 
--- isApzvalgos = true: kviečiama iš savaitės apžvalgos rinkimo (jis pats laiko „uzimtas“)
-function pardavimai.atnaujinti(isApzvalgos)
+function pardavimai.atnaujinti()
     local P = pardavimai
-    if (uzimtas and not isApzvalgos) or rinkimas.pardavimai then
+    if uzimtas or rinkimas.pardavimai then
         klaida("Palauk, kol baigsis ankstesnis veiksmas.") return
     end
     P.kraunama, P.klaida = true, nil
@@ -2571,19 +2569,17 @@ function paketai.tikrinti(nuoT, ikiT)
 end
 
 ---------------------------------------------------------------- SAVAITĖS APŽVALGA
--- Visos savaitės (ar kito laikotarpio) prekeivių darbo suvestinė gražiame atskirame lange (forumui):
+-- Visos savaitės (ar kito laikotarpio) prekeivių darbo suvestinė atskirame lange (forumui):
 --   /visidarbuotojai <data>   - kiekvieno darbuotojo iškvietimai, pardavimai, minutės su uniforma, darbo pelnas (D. p.)
 --   /statistika <data>        - ką visas darbas pardavė tą dieną ("AK-47: 400", "Kanapių: 0 g.", ...)
 --   /dstatistika <nick> <data> - paketai (bendri su Paketų skiltimi)
---   /ispejimai <nickas>       - įspėjimai (kiek aktyvių, kurie duoti per laikotarpį)
+-- Įspėjimų ir blogų kainų savininkas apžvalgoje nenori.
 -- Duomenys kaupiami (išsaugomi), tad pakartotinai klausiama tik to, ko trūksta.
 local apzvalga = {
     nuo = new.char[16](), iki = new.char[16](),
     statistika = {},      -- [data] = { prekes = { {pav, kiekis, vnt} }, gauta }
-    ispejimai = {},       -- [nickas:lower()] = { nickas, aktyvus, irasai = { {laikas, priezastis, dave} }, gauta, laikas (os.time) }
     vyksta = nil, stabdyti = false, klaida = nil,
     atidaryta = new.bool(false), cache = nil, patvirtinti = nil,
-    ISPEJIMU_GALIOJA = 30 * 60,   -- s: tiek laiko įspėjimų (ir /visipardavimai) iš naujo neklausiam
 }
 
 -- diena prieš laikotarpį: jos darbuotojų sąrašas lyginamas su laikotarpio - taip randami nauji ir išėję
@@ -2592,17 +2588,8 @@ function apzvalga.pries(nuoT)
     return t and os.date(DATOS_FORMATAS, t - 86400) or nil
 end
 
--- ar /visipardavimai duomenys tinka laikotarpiui (serveris saugo 7 d.)
-function apzvalga.pardavimaiTinka(ikiT)
-    local D = pardavimai.duomenys
-    if not D then return false end
-    if D.atsitiktiniai then return nust.dev end
-    -- gauti po laikotarpio pabaigos - nebesikeis; kitaip - galioja 30 min
-    return (D.gauta or "") > (ikiT or "") .. " 23:59" or os.time() - (D.laikas or 0) < apzvalga.ISPEJIMU_GALIOJA
-end
-
 function apzvalga.issaugoti()
-    rasytiJson(FAILAI.apzvalga, { statistika = apzvalga.statistika, ispejimai = apzvalga.ispejimai })
+    rasytiJson(FAILAI.apzvalga, { statistika = apzvalga.statistika })
 end
 
 -- /statistika langas (cp1257) -> { prekes } arba nil
@@ -2621,51 +2608,21 @@ function apzvalga.statistikosLangas(tekstas)
     return #prekes > 0 and prekes or nil
 end
 
--- /ispejimai langas (cp1257) -> { aktyvus, irasai }
---   "Funny_Ness įspėtas direktoriaus 2 kartus", "Paskutiniai darbo įspėjimai:",
---   "[2026-12-10 19:01:55] bloga kaina 2026-12-10 18:34:24", "... (nuo dir.)", "(nuo pav.)"
-function apzvalga.ispejimuLangas(tekstas)
-    local r = { aktyvus = 0, irasai = {} }
-    local paskutiniai = false
-    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
-        local t = apkarpyti(nuimtiSpalvas(dzU8((eil:gsub("\r$", "")))))
-        local kartu = t:match("įspėtas.-(%d+)%s+kart")
-        if kartu then r.aktyvus = tonumber(kartu) or 0 end
-        if t:find("^Paskutiniai") then paskutiniai = true end
-        local laikas, priezastis = t:match("^%[(%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:?%d?%d?)%]%s*(.-)$")
-        if laikas and paskutiniai then
-            local dave = ""
-            local be, kas = priezastis:match("^(.-)%s*%(nuo%s+(%a+)%.?%)%s*$")
-            if be then
-                priezastis = be
-                kas = kas:lower()
-                dave = kas:find("^dir") and "direktorius" or (kas:find("^pav") and "pavaduotojas" or kas)
-            end
-            r.irasai[#r.irasai + 1] = { laikas = laikas, priezastis = apkarpyti(priezastis), dave = dave }
-        end
-    end
-    return r
-end
-
--- laukia vieno lango (iš lua_thread), grąžina langą arba nil + chato eilutes
+-- laukia vieno lango (iš lua_thread), grąžina langą arba nil
 local function apzLangas(komanda)
     dzinutes.laukiama = { eile = {} }
     prieiga.pauze()
-    dzinutes.chatas = {}
     siusti(komanda)
     local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
-    local chatas = dzinutes.chatas or {}
-    dzinutes.chatas = nil
     if d then dzUzdaryti(d) end
     dzinutes.laukiama = nil
-    return d, chatas
+    return d
 end
 
 -- ko trūksta laikotarpiui
 function apzvalga.trukstami(nuoT, ikiT)
-    local t = { darbuotojai = {}, statistika = {}, ispejimai = {}, pardavimai = not apzvalga.pardavimaiTinka(ikiT) }
+    local t = { darbuotojai = {}, statistika = {} }
     local dienos = misijos.dienos(nuoT, ikiT)
-    local zmones, matyti = {}, {}
     local function sarasas(data)
         local z = misijos.darbuotojai[data]
         -- senesni sąrašai neturėjo darbo pelno (dp) - perrenkam
@@ -2677,19 +2634,11 @@ function apzvalga.trukstami(nuoT, ikiT)
     local pries = #dienos > 0 and apzvalga.pries(dienos[1])
     if pries then sarasas(pries) end
     for _, data in ipairs(dienos) do
-        local z = sarasas(data)
+        sarasas(data)
         if not apzvalga.statistika[data] then t.statistika[#t.statistika + 1] = data end
-        for k, dv in pairs(z or {}) do if not matyti[k] then matyti[k] = true zmones[#zmones + 1] = dv.nickas end end
-    end
-    local riba = (ikiT or "") .. " 23:59"
-    for _, n in ipairs(zmones) do
-        local s = apzvalga.ispejimai[n:lower()]
-        if not s or ((s.gauta or "") <= riba and os.time() - (s.laikas or 0) > apzvalga.ISPEJIMU_GALIOJA) then
-            t.ispejimai[#t.ispejimai + 1] = n
-        end
     end
     t.dienos = dienos
-    t.viso = #t.darbuotojai + #t.statistika + #t.ispejimai + (t.pardavimai and 1 or 0)
+    t.viso = #t.darbuotojai + #t.statistika
     return t
 end
 
@@ -2701,13 +2650,11 @@ function apzvalga.kiekTruksta(nuoT, ikiT)
     if #t.darbuotojai > 0 then dalys[#dalys + 1] = #t.darbuotojai .. " d. darbuotojų sąrašų" end
     if #t.statistika > 0 then dalys[#dalys + 1] = #t.statistika .. " d. /statistika" end
     if #pk > 0 then dalys[#dalys + 1] = #pk .. " paketų" end
-    if #t.ispejimai > 0 then dalys[#dalys + 1] = #t.ispejimai .. " įspėjimų" end
-    if t.pardavimai then dalys[#dalys + 1] = KOMANDOS.pardavimai end
     return { viso = t.viso + #pk, dalys = dalys }
 end
 
 -- analizė iš naujo: išmetam visus laikotarpio duomenis ir renkam viską dar kartą
--- (darbuotojų sąrašus, /statistika, paketus, įspėjimus; /visipardavimai pažymimi kaip pasenę)
+-- (darbuotojų sąrašus, /statistika, paketus)
 function apzvalga.isNaujo(nuoT, ikiT)
     local A = apzvalga
     if uzimtas or A.vyksta or rinkimas.pardavimai or pardavimai.kraunama then
@@ -2715,19 +2662,13 @@ function apzvalga.isNaujo(nuoT, ikiT)
     end
     local dienos = misijos.dienos(nuoT, ikiT)
     if #dienos == 0 then A.klaida = "Pasirink praėjusias dienas (šiandienos statistika – tik po 23:59)." return end
-    local zmones = {}
     for _, d in ipairs(dienos) do
-        for k in pairs(misijos.darbuotojai[d] or {}) do
-            zmones[k] = true
-            paketai.rezultatai[k .. "|" .. d] = nil
-        end
+        for k in pairs(misijos.darbuotojai[d] or {}) do paketai.rezultatai[k .. "|" .. d] = nil end
         misijos.darbuotojai[d] = nil
         A.statistika[d] = nil
     end
     local pries = A.pries(dienos[1])
     if pries then misijos.darbuotojai[pries] = nil end
-    for k in pairs(zmones) do A.ispejimai[k] = nil end
-    if pardavimai.duomenys then pardavimai.duomenys.gauta, pardavimai.duomenys.laikas = "", 0 end
     A.cache = nil
     A.rinkti(nuoT, ikiT)
 end
@@ -2749,18 +2690,8 @@ function apzvalga.rinkti(nuoT, ikiT)
             end
             local function kitas() A.vyksta.dabar, eiga.dabar = A.vyksta.dabar + 1, eiga.dabar + 1 end
             local t = A.trukstami(nuoT, ikiT)
-            A.vyksta.viso = #t.darbuotojai + #t.statistika + (t.pardavimai and 1 or 0)
+            A.vyksta.viso = #t.darbuotojai + #t.statistika
             eiga.viso = A.vyksta.viso
-            -- 0. /visipardavimai (blogos kainos) - tas pats rinkimas kaip Pardavimų skiltyje
-            if t.pardavimai then
-                zingsnis(KOMANDOS.pardavimai)
-                pardavimai.atnaujinti(true)
-                wait(100)
-                while pardavimai.kraunama do wait(100) end
-                if prieiga.klaida then return "Neturi prieigos prie " .. KOMANDOS.pardavimai .. "." end
-                prieiga.pauze()
-                kitas()
-            end
             -- 1. darbuotojai kiekvienai dienai (ir dienai prieš - naujiems rasti)
             for _, data in ipairs(t.darbuotojai) do
                 if A.stabdyti then return nil end
@@ -2780,8 +2711,7 @@ function apzvalga.rinkti(nuoT, ikiT)
             end
             -- 3. paketai (tie patys, kaip Paketų skiltyje)
             local _, zmones = paketai.trukstami(nuoT, ikiT)
-            t = A.trukstami(nuoT, ikiT)
-            A.vyksta.viso = A.vyksta.dabar + #zmones + #t.ispejimai
+            A.vyksta.viso = A.vyksta.dabar + #zmones
             eiga.viso = A.vyksta.viso
             for _, z in ipairs(zmones) do
                 if A.stabdyti then return nil end
@@ -2796,26 +2726,9 @@ function apzvalga.rinkti(nuoT, ikiT)
                 end
                 kitas()
             end
-            -- 4. įspėjimai kiekvienam darbuotojui
-            for _, n in ipairs(t.ispejimai) do
-                if A.stabdyti then return nil end
-                zingsnis("/ispejimai " .. n)
-                local d, chatas = apzLangas(string.format(KOMANDOS.ispejimai, n))
-                if prieiga.klaida then return "Neturi prieigos prie /ispejimai." end
-                local r
-                if d then
-                    r = A.ispejimuLangas(d.tekstas)
-                else
-                    -- be lango: gal serveris parašė chate (pvz. „neturi įspėjimų“)
-                    r = { aktyvus = 0, irasai = {}, chate = table.concat(chatas, " | ") }
-                end
-                r.nickas, r.gauta, r.laikas = n, os.date("%Y-%m-%d %H:%M"), os.time()
-                A.ispejimai[n:lower()] = r
-                kitas()
-            end
             return nil
         end)
-        dzinutes.laukiama, rinkimas.darbuotojai, dzinutes.chatas = nil, nil, nil
+        dzinutes.laukiama, rinkimas.darbuotojai = nil, nil
         if not pavyko then kl = "Klaida: " .. tostring(kl) end
         A.issaugoti()
         paketai.issaugoti()
@@ -2834,15 +2747,15 @@ end
 
 -- visa suvestinė iš sukauptų duomenų (piešimui)
 function apzvalga.suvestine(nuoT, ikiT)
-    local S = { dienos = misijos.dienos(nuoT, ikiT), zmones = {}, dienuDuomenys = {}, prekes = {}, ispejimai = {},
-        visi = { iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, ispejimu = 0, blogu = 0 },
-        trukstaSarasu = 0, trukstaStatistikos = 0, nauji = nil, isejo = nil, blogu = nil, ispKaina = 0 }
+    local S = { dienos = misijos.dienos(nuoT, ikiT), zmones = {}, dienuDuomenys = {}, prekes = {},
+        visi = { iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0 },
+        trukstaSarasu = 0, trukstaStatistikos = 0, nauji = nil, isejo = nil }
     local pagal = {}
     local function zmogus(k, nickas)
         local x = pagal[k]
         if not x then
             x = { nickas = nickas, iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, dienu = 0,
-                ispejimu = 0, blogu = 0, pardIrasu = 0, netikrinta = 0 }
+                netikrinta = 0 }
             pagal[k] = x
             S.zmones[#S.zmones + 1] = x
         end
@@ -2894,45 +2807,8 @@ function apzvalga.suvestine(nuoT, ikiT)
         table.sort(S.nauji, function(a, b) return a:lower() < b:lower() end)
         table.sort(S.isejo, function(a, b) return a:lower() < b:lower() end)
     end
-    -- įspėjimai per laikotarpį (įskaitant šiandieną, jei ji laikotarpyje)
-    local nuoLaikas, ikiLaikas = (nuoT or "") .. " 00:00:00", (ikiT or "") .. " 23:59:59"
-    for k, x in pairs(pagal) do
-        local s = apzvalga.ispejimai[k]
-        if s then
-            x.aktyvus = s.aktyvus
-            for _, e in ipairs(s.irasai or {}) do
-                if e.laikas >= nuoLaikas and e.laikas <= ikiLaikas then
-                    x.ispejimu = x.ispejimu + 1
-                    S.ispejimai[#S.ispejimai + 1] = { nickas = x.nickas, laikas = e.laikas, priezastis = e.priezastis, dave = e.dave }
-                    if e.priezastis:lower():find("kain", 1, true) then S.ispKaina = S.ispKaina + 1 end
-                end
-            end
-        end
-    end
-    table.sort(S.ispejimai, function(a, b) return a.laikas > b.laikas end)
-    -- blogos kainos iš /visipardavimai (serveris saugo 7 d. - senesnių dienų gali nebūti)
-    local D = pardavimai.duomenys
-    if D and D.irasai and pirma then
-        S.blogu, S.pardavimuIrasu = 0, 0
-        local seniausias
-        for _, e in ipairs(D.irasai) do
-            local d = e.data:sub(1, 10)
-            if not seniausias or d < seniausias then seniausias = d end
-            if d >= pirma and d <= paskutine then
-                S.pardavimuIrasu = S.pardavimuIrasu + 1
-                local x = pagal[e.pardavejas:lower()]
-                if x then x.pardIrasu = x.pardIrasu + 1 end
-                if pardavimai.blogas(e) then
-                    S.blogu = S.blogu + 1
-                    if x then x.blogu = x.blogu + 1 end
-                end
-            end
-        end
-        S.pardavimaiNuo = seniausias
-        S.pardavimaiDalinai = seniausias ~= nil and seniausias > pirma
-    end
     for _, x in ipairs(S.zmones) do
-        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc", "ispejimu", "blogu" }) do S.visi[f] = S.visi[f] + x[f] end
+        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc" }) do S.visi[f] = S.visi[f] + x[f] end
     end
     -- reitingas: pardavimai + iškvietimai, tada minutės su uniforma
     table.sort(S.zmones, function(a, b)
@@ -2960,13 +2836,6 @@ function apzvalga.atsitiktiniai(dienos, pries)
         z["senas_darbuotojas"] = { nickas = "Senas_Darbuotojas", iskv = 0, pard = 0, viso = 0, uniforma = 0, dp = 0 }
         misijos.darbuotojai[pries] = z
     end
-    local D = pardavimai.atsitiktiniai()
-    D.laikas = os.time()
-    for _, e in ipairs(D.irasai) do
-        e.pardavejas = zmones[math.random(#zmones)]
-        e.data = dienos[math.random(#dienos)] .. e.data:sub(11)
-    end
-    pardavimai.duomenys = D
     local PREKES = { { "AK-47", "" }, { "Sniper Rifle", "" }, { "Shotgun", "" }, { "Tec-9", "" }, { "Desert Eagle", "" },
         { "Silenced Pistol", "" }, { "9mm Pistol", "" }, { "Golfo lazda", "" }, { "Beisbolo lazda", "" }, { "Katana", "" },
         { "Kanapių", "g" }, { "Heroino", "mg" }, { "Kokaino", "mg" } }
@@ -2990,14 +2859,6 @@ function apzvalga.atsitiktiniai(dienos, pries)
             prekes[#prekes + 1] = { pav = p[1], vnt = p[2], kiekis = math.random() < 0.3 and 0 or math.random(1, p[2] ~= "" and 60 or 15) * (p[2] ~= "" and 100 or 50) }
         end
         apzvalga.statistika[data] = { prekes = prekes, gauta = os.date("%Y-%m-%d %H:%M") }
-    end
-    for _, n in ipairs(zmones) do
-        local irasai = {}
-        if math.random() < 0.35 then
-            local d = dienos[math.random(#dienos)]
-            irasai[1] = { laikas = d .. string.format(" %02d:%02d:00", math.random(10, 23), math.random(0, 59)), priezastis = "bloga kaina", dave = "direktorius" }
-        end
-        apzvalga.ispejimai[n:lower()] = { nickas = n, aktyvus = #irasai, irasai = irasai, gauta = os.date("%Y-%m-%d %H:%M"), laikas = os.time() }
     end
     pranesimas("(Dev) Savaitės apžvalga: sugeneruoti atsitiktiniai duomenys.")
 end
@@ -3186,6 +3047,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.4", pavadinimas = "Be įspėjimų ir blogų kainų", pakeitimai = {
+        "Savaitės apžvalga: išimti įspėjimai ir blogos kainos – nebėra jų langelių suvestinėje, stulpelių „Blog. k.“ ir „Įspėj.“ darbuotojų lentelėje ir eilučių tekste. Analizė nebesiunčia /ispejimai ir /visipardavimai, tad vyksta greičiau.",
+    } },
     { versija = "1.12.3", pavadinimas = "Be įspėjimų puslapio", pakeitimai = {
         "Savaitės apžvalga: išimtas puslapis „Įspėjimai“ (įspėjimų sąrašas ir blogos kainos pagal pardavėją). Liko „Suvestinė“ ir „Darbuotojai“; įspėjimų ir blogų kainų skaičiai lieka suvestinėje ir darbuotojų lentelėje.",
     } },
@@ -3377,7 +3241,7 @@ KONST.PAGRINDINIO_SKILTYS = {
     { "Paketai",        "Visų darbuotojų paketai pagal dieną (/visidarbuotojai + /dstatistika): kas 5 – 1 %, iki 10 % "
                         .. "per dieną, nesvarbu, ar pildė anketą. Tikrinama automatiškai." },
     { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (2 puslapiai – kiekvienas telpa į F8): iškvietimai, pardavimai, minutės, darbo pelnas, "
-                        .. "paketai, /statistika kiekvienai dienai, įspėjimai, blogos kainos, nauji darbuotojai. Renkama paspaudus „Analizuoti“." },
+                        .. "paketai, /statistika kiekvienai dienai, nauji darbuotojai. Renkama paspaudus „Analizuoti“." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -5298,10 +5162,9 @@ TURINYS.apzvalga = function()
     T("Savaitės apžvalga", nil, true)
     imgui.PushTextWrapPos(0)
     TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 2 puslapiai – kiekvienas telpa į vieną F8 nuotrauką): %s <data> – iškvietimai, pardavimai, "
-        .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; %s <nickas> – įspėjimai; %s – blogos kainos; "
+        .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; "
         .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama paspaudus „Analizuoti“, fone; šiandiena – po 23:59.",
-        KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)"),
-        KOMANDOS.ispejimai:match("^(/%S+)"), KOMANDOS.pardavimai))
+        KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)")))
     imgui.PopTextWrapPos()
     imgui.Separator()
 
@@ -5365,9 +5228,8 @@ TURINYS.apzvalga = function()
         T(string.format("%s – %s:", nuoT, ikiT))
         TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d (+%d %%)",
             V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc))
-        TPilkas(string.format("Darbo pelnas: %s €   Įspėjimai: %d   Blogos kainos: %s   Nauji: %s   Išėjo: %s",
-            formatuotiSuma(V.dp), V.ispejimu, S.blogu and tostring(S.blogu) or "–",
-            S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
+        TPilkas(string.format("Darbo pelnas: %s €   Nauji: %s   Išėjo: %s",
+            formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
         if imgui.SmallButton("Kopijuoti tekstu##apz_kop") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kop") end
         kopijavimas.uzuomina("apz_kop")
     end
@@ -5600,22 +5462,20 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
 
     if A.puslapis > #A.PUSLAPIAI then A.puslapis = 1 end
     if A.puslapis == 1 then
-        ---- skaičiai (4 x 2)
+        ---- skaičiai (3 x 2)
         local tarpas, ch = 8, 58
-        local cw = (w - 3 * tarpas) / 4
+        local cw = (w - 2 * tarpas) / 3
         local laukeliai = {
             { "Iškvietimai", formatuotiSuma(V.iskv) },
             { "Pardavimai", formatuotiSuma(V.pard) },
             { "Su uniforma", A.trukme(V.uniforma) },
             { "Paketai", string.format("%s (+%d %%)", formatuotiSuma(V.paketai), V.proc) },
             { "Darbo pelnas", formatuotiSuma(V.dp) .. " €" },
-            { "Įspėjimai", tostring(V.ispejimu), V.ispejimu > 0 and "raudona" or nil },
-            { "Blogos kainos", S.blogu and tostring(S.blogu) or "–", (S.blogu or 0) > 0 and "raudona" or nil },
             { "Nauji / išėjo", S.nauji and string.format("%d / %d", #S.nauji, #S.isejo) or "–" },
         }
         for i, l in ipairs(laukeliai) do
-            local lx = x0 + ((i - 1) % 4) * (cw + tarpas)
-            local ly = y + math.floor((i - 1) / 4) * (ch + tarpas)
+            local lx = x0 + ((i - 1) % 3) * (cw + tarpas)
+            local ly = y + math.floor((i - 1) / 3) * (ch + tarpas)
             dl:AddRectFilled(V2(lx, ly), V2(lx + cw, ly + ch), C("korta"), 4)
             A.rasyti(dl, lx + 12, ly + 7, l[1], C("pilkas"))
             local sriftas = A.sriftai.didelis
@@ -5675,23 +5535,21 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         for i = nuo, iki do
             local x = S.zmones[i]
             local r = { tostring(i), x.nickas, x.dienu .. " d.", tostring(x.iskv), tostring(x.pard), A.valmin(x.uniforma),
-                tostring(x.paketai), x.proc > 0 and ("+" .. x.proc) or "0", formatuotiSuma(x.dp),
-                S.blogu and tostring(x.blogu) or "–", tostring(x.ispejimu) .. ((x.aktyvus or 0) > 0 and (" (" .. x.aktyvus .. ")") or "") }
+                tostring(x.paketai), x.proc > 0 and ("+" .. x.proc) or "0", formatuotiSuma(x.dp) }
             r.pilka = x.dienu == 0
             r.spalvos = { [1] = C("pilkas") }
-            if x.blogu > 0 then r.spalvos[10] = C("raudona") end
-            if x.ispejimu > 0 or (x.aktyvus or 0) > 0 then r.spalvos[11] = C("raudona") end
+            if x.proc > 0 then r.spalvos[8] = C("zalia") end
             r.zymos = {}
             if x.naujas then r.zymos[#r.zymos + 1] = { "naujas", "zalia" } end
             if x.isejo then r.zymos[#r.zymos + 1] = { "išėjo", "raudona" } end
             eil[#eil + 1] = r
         end
         local suma = psl == A.darbPuslapis and { "", "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma),
-            tostring(V.paketai), "+" .. V.proc, formatuotiSuma(V.dp), S.blogu and tostring(S.blogu) or "–", tostring(V.ispejimu) } or nil
+            tostring(V.paketai), "+" .. V.proc, formatuotiSuma(V.dp) } or nil
         y = y + A.lentele(dl, x0, y, w,
             { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." },
-              { "Paketai" }, { "%" }, { "D. p." }, { "Blog. k." }, { "Įspėj." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Su unif. – val:min.  % – paketų pliusai.  Įspėj. – per laikotarpį (skliaustuose – dabar aktyvūs).", C("pilkas"))
+              { "Paketai" }, { "%" }, { "D. p." } }, eil, suma) + 6
+        A.rasyti(dl, x0, y, "Su unif. – val:min.  % – paketų pliusai.  D. p. – darbo pelnas.", C("pilkas"))
         y = y + 26
         if psl > 1 then
             imgui.SetCursorScreenPos(V2(x0, y))
@@ -5758,9 +5616,8 @@ function apzvalga.tekstu(S, nuoT, ikiT)
         string.format("Prekeivių savaitės apžvalga %s – %s", nuoT, ikiT), "",
         string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d (+%d %%)",
             V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc),
-        string.format("Darbo pelnas: %s € | Įspėjimai: %d | Blogos kainos: %s | Nauji darbuotojai: %s | Išėjo: %s",
-            formatuotiSuma(V.dp), V.ispejimu, S.blogu and tostring(S.blogu) or "–",
-            S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"),
+        string.format("Darbo pelnas: %s € | Nauji darbuotojai: %s | Išėjo: %s",
+            formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"),
     }
     if #S.prekes > 0 then
         t[#t + 1] = ""
@@ -5772,22 +5629,13 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     t[#t + 1] = ""
     t[#t + 1] = "Darbuotojai:"
     for i, x in ipairs(S.zmones) do
-        t[#t + 1] = string.format("%d. %s – %d pard., %d iškv., %s su unif., %d paketų (+%d %%), D. p. %s €%s%s%s", i, x.nickas,
-            x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, x.proc, formatuotiSuma(x.dp),
-            x.blogu > 0 and (", blogų kainų: " .. x.blogu) or "", x.ispejimu > 0 and (", įspėjimų: " .. x.ispejimu) or "",
-            x.naujas and " (naujas)" or "")
+        t[#t + 1] = string.format("%d. %s – %d pard., %d iškv., %s su unif., %d paketų (+%d %%), D. p. %s €%s", i, x.nickas,
+            x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, x.proc, formatuotiSuma(x.dp), x.naujas and " (naujas)" or "")
     end
     if S.nauji then
         t[#t + 1] = ""
         t[#t + 1] = "Nauji: " .. (#S.nauji > 0 and table.concat(S.nauji, ", ") or "nėra")
         t[#t + 1] = "Išėjo: " .. (#S.isejo > 0 and table.concat(S.isejo, ", ") or "nėra")
-    end
-    if #S.ispejimai > 0 then
-        t[#t + 1] = ""
-        t[#t + 1] = "Įspėjimai:"
-        for _, e in ipairs(S.ispejimai) do
-            t[#t + 1] = string.format("[%s] %s – %s%s", e.laikas, e.nickas, e.priezastis, e.dave ~= "" and (" (" .. e.dave .. ")") or "")
-        end
     end
     return table.concat(t, "\n")
 end
@@ -6125,7 +5973,6 @@ function main()
     local apz = skaitytiJson(FAILAI.apzvalga)
     if apz then
         if type(apz.statistika) == "table" then apzvalga.statistika = apz.statistika end
-        if type(apz.ispejimai) == "table" then apzvalga.ispejimai = apz.ispejimai end
     end
     local dzi = skaitytiJson(FAILAI.dzinutes)
     if dzi then dzinutes.istorija = dzi end

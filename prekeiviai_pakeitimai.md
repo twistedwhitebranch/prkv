@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.4 – Be įspėjimų ir blogų kainų
+- Savaitės apžvalga: išimti įspėjimai ir blogos kainos – nebėra jų langelių suvestinėje, stulpelių „Blog. k.“ ir „Įspėj.“ darbuotojų lentelėje ir eilučių tekste. Analizė nebesiunčia /ispejimai ir /visipardavimai, tad vyksta greičiau.
+
 ## 1.12.3 – Be įspėjimų puslapio
 - Savaitės apžvalga: išimtas puslapis „Įspėjimai“ (įspėjimų sąrašas ir blogos kainos pagal pardavėją). Liko „Suvestinė“ ir „Darbuotojai“; įspėjimų ir blogų kainų skaičiai lieka suvestinėje ir darbuotojų lentelėje.
 

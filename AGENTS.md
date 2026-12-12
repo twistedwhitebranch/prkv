@@ -12,7 +12,7 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   1.5.0 -> `versijos/prekeiviai150.lua`. `versijos.json` įraše `pastaba` – trumpas pavadinimas.
 - `prekeiviai_pakeitimai.md` – pakeitimų istorija (`## 1.5.0 – Pavadinimas`, naujausia viršuje).
 - Vartotojo duomenys žaidime: `moonloader\config\prekeiviai\` (`nustatymai.json`, `pliusai.json`, `rlogas.json`,
-  `dzinutes.json` – žinučių versijos, `misijos.json`, `paketai.json`, `apzvalga.json` – /statistika ir /ispejimai). Aplankas sukuriamas paleidus scriptą (be jo neveikia atnaujinimai).
+  `dzinutes.json` – žinučių versijos, `misijos.json`, `paketai.json`, `apzvalga.json` – /statistika). Aplankas sukuriamas paleidus scriptą (be jo neveikia atnaujinimai).
 
 ## Versijos
 
@@ -42,14 +42,13 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   `paketai.rezultatai`). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Pliusuose – stulpeliai „+ paketai“ ir „+ misijos“.
 - **Savaitės apžvalga** (Prekeiviai): `apzvalga` modulis. Renka fone **tik paspaudus „Analizuoti“** (`apzvalga.rinkti`;
   savininkas nenori, kad pradėtų pats), „Analizuoti iš naujo“ – `apzvalga.isNaujo` išmeta laikotarpio duomenis ir renka viską:
-  `/visipardavimai` (blogos kainos, `pardavimai.atnaujinti(true)`), `/visidarbuotojai` kiekvienai dienai ir dienai
-  prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo pelnas), `/statistika <data>` („Statistika“
-  langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/ispejimai <nickas>` („įspėtas direktoriaus N kartus“,
-  po „Paskutiniai darbo įspėjimai:“ – `[laikas] priežastis (nuo dir.|nuo pav.)`). Atskiras langas `apzvalga.piesti()`
-  savo `imgui.OnFrame` (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias,
-  oranžinė tik akcentams (savininko noras – ne „žiaurus“ dizainas). 2 puslapiai (Suvestinė / Darbuotojai; atskiro įspėjimų puslapio savininkas nenori),
-  kiekvienas turi tilpti į vieną F8 nuotrauką; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“.
-  Šriftai `apzvalga.sriftai.didelis/antraste` kuriami `OnInitialize`.
+  `/visidarbuotojai` kiekvienai dienai ir dienai prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo
+  pelnas), `/statistika <data>` („Statistika“ langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje. Įspėjimų ir
+  blogų kainų apžvalgoje savininkas nenori (išimta 1.12.4). Atskiras langas `apzvalga.piesti()` savo `imgui.OnFrame`
+  (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias, oranžinė tik akcentams
+  (savininko noras – ne „žiaurus“ dizainas). 2 puslapiai (Suvestinė / Darbuotojai), kiekvienas turi tilpti į vieną F8
+  nuotrauką; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“. Šriftai `apzvalga.sriftai.didelis/antraste`
+  kuriami `OnInitialize`.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 

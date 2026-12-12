@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.4",
+   "failas": "versijos/prekeiviai1124.lua",
+   "pastaba": "Be įspėjimų ir blogų kainų"
+  },
+  {
    "versija": "1.12.3",
    "failas": "versijos/prekeiviai1123.lua",
    "pastaba": "Be įspėjimų puslapio"
