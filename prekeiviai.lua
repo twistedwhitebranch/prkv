@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.5")
+script_version("1.13.6")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3236,6 +3236,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.6", pavadinimas = "Misijų pliusai prie darbuotojo", pakeitimai = {
+        "Savaitės apžvalga: darbuotojų lentelėje naujas stulpelis „Misijos“ – kiek pliusų (procentų) darbuotojas gavo už įvykdytas dienos misijas (jie jau įskaičiuoti į „Pliusai“). Tas pats ir tekste.",
+    } },
     { versija = "1.13.5", pavadinimas = "Už ką pliusai", pakeitimai = {
         "Savaitės apžvalga: po darbuotojų lentele parašyta, už ką skaičiuojami pliusai (kas 2 iškv., kas 3 pard., kas 100 min. su uniforma, kas 5 paketai, dienos misija) ir iš ko susidarė suma: už darbą, už paketus, už dienos misijas.",
     } },
@@ -5786,10 +5789,11 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         for i = nuo, iki do
             local x = S.zmones[i]
             local r = { tostring(i), x.nickas, x.dienu .. " d.", tostring(x.iskv), tostring(x.pard), A.valmin(x.uniforma),
-                tostring(x.paketai), tostring(x.pliusai), formatuotiSuma(x.dp) }
+                tostring(x.paketai), tostring(x.pliusai), x.misijos > 0 and ("+" .. x.misijos) or "0", formatuotiSuma(x.dp) }
             r.pilka = x.dienu == 0
             r.spalvos = { [1] = C("pilkas") }
             if x.pliusai > 0 then r.spalvos[8] = C("zalia") end
+            if x.misijos > 0 then r.spalvos[9] = C("zalia") end
             r.zymos = {}
             if x.naujas then
                 r.zymos[#r.zymos + 1] = { "naujas", "zalia" }
@@ -5802,11 +5806,11 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             eil[#eil + 1] = r
         end
         local suma = psl == A.darbPuslapis and { "", "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma),
-            tostring(V.paketai), tostring(V.pliusai), formatuotiSuma(V.dp) } or nil
+            tostring(V.paketai), tostring(V.pliusai), "+" .. V.misijos, formatuotiSuma(V.dp) } or nil
         y = y + A.lentele(dl, x0, y, w,
             { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." },
-              { "Paketai" }, { "Pliusai" }, { "D. p." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  D. p. – darbo pelnas.", C("pilkas"))
+              { "Paketai" }, { "Pliusai" }, { "Misijos" }, { "D. p." } }, eil, suma) + 6
+        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  Misijos – pliusai už dienos misijas (jau įskaičiuoti).  D. p. – darbo pelnas.", C("pilkas"))
         y = y + 21
         -- už ką pliusai (taisyklės - kaip Pliusų skiltyje) ir iš ko susidarė suma
         local P = pliusai
@@ -5890,8 +5894,9 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     t[#t + 1] = ""
     t[#t + 1] = "Darbuotojai:"
     for i, x in ipairs(S.zmones) do
-        t[#t + 1] = string.format("%d. %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų), D. p. %s €%s", i, x.nickas,
-            x.pliusai, x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, formatuotiSuma(x.dp),
+        t[#t + 1] = string.format("%d. %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų%s), D. p. %s €%s", i, x.nickas,
+            x.pliusai, x.pard, x.iskv, A.trukme(x.uniforma), x.paketai,
+            x.misijos > 0 and (", +" .. x.misijos .. " už dienos misijas") or "", formatuotiSuma(x.dp),
             x.naujas and (" (naujas" .. (type(x.naujas) == "string" and (", " .. x.naujas) or "") .. ")") or "")
     end
     if S.nauji then

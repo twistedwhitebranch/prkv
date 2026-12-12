@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.6",
+   "failas": "versijos/prekeiviai1136.lua",
+   "pastaba": "Misijų pliusai prie darbuotojo"
+  },
+  {
    "versija": "1.13.5",
    "failas": "versijos/prekeiviai1135.lua",
    "pastaba": "Už ką pliusai"

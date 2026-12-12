@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.6 – Misijų pliusai prie darbuotojo
+- Savaitės apžvalga: darbuotojų lentelėje naujas stulpelis „Misijos“ – kiek pliusų (procentų) darbuotojas gavo už įvykdytas dienos misijas (jie jau įskaičiuoti į „Pliusai“). Tas pats ir tekste.
+
 ## 1.13.5 – Už ką pliusai
 - Savaitės apžvalga: po darbuotojų lentele parašyta, už ką skaičiuojami pliusai (kas 2 iškv., kas 3 pard., kas 100 min. su uniforma, kas 5 paketai, dienos misija) ir iš ko susidarė suma: už darbą, už paketus, už dienos misijas.
 
