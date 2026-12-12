@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.7 – Procentai vietoj pliusų
+- Savaitės apžvalgoje vietoj „pliusų“ rašomi procentai: langelis „Procentai“ (pvz. „124 %“), stulpeliai „%“ ir „Misijų %“, savaitės darbuotojo kortelė, taisyklės po lentele („kas 2 iškv. – 1 %“…) ir tekstas.
+
 ## 1.13.6 – Misijų pliusai prie darbuotojo
 - Savaitės apžvalga: darbuotojų lentelėje naujas stulpelis „Misijos“ – kiek pliusų (procentų) darbuotojas gavo už įvykdytas dienos misijas (jie jau įskaičiuoti į „Pliusai“). Tas pats ir tekste.
 

@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.7",
+   "failas": "versijos/prekeiviai1137.lua",
+   "pastaba": "Procentai vietoj pliusų"
+  },
+  {
    "versija": "1.13.6",
    "failas": "versijos/prekeiviai1136.lua",
    "pastaba": "Misijų pliusai prie darbuotojo"

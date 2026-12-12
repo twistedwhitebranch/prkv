@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.6")
+script_version("1.13.7")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3236,6 +3236,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.7", pavadinimas = "Procentai vietoj pliusų", pakeitimai = {
+        "Savaitės apžvalgoje vietoj „pliusų“ rašomi procentai: langelis „Procentai“ (pvz. „124 %“), stulpeliai „%“ ir „Misijų %“, savaitės darbuotojo kortelė, taisyklės po lentele („kas 2 iškv. – 1 %“…) ir tekstas.",
+    } },
     { versija = "1.13.6", pavadinimas = "Misijų pliusai prie darbuotojo", pakeitimai = {
         "Savaitės apžvalga: darbuotojų lentelėje naujas stulpelis „Misijos“ – kiek pliusų (procentų) darbuotojas gavo už įvykdytas dienos misijas (jie jau įskaičiuoti į „Pliusai“). Tas pats ir tekste.",
     } },
@@ -5453,13 +5456,13 @@ TURINYS.apzvalga = function()
         local V = S.visi
         imgui.Separator()
         T(string.format("%s – %s:", nuoT, ikiT))
-        TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d   Pliusai: %d",
+        TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d   Procentai: %d %%",
             V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.pliusai))
         TPilkas(string.format("Darbo pelnas: %s €   Nauji: %s   Išėjo: %s",
             formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
         local top = S.zmones[1]
         if top and top.pliusai > 0 then
-            T(string.format("Savaitės darbuotojas: %s (%d pliusų)", top.nickas, top.pliusai), SPALVA_AKCENTAS)
+            T(string.format("Savaitės darbuotojas: %s (%d %%)", top.nickas, top.pliusai), SPALVA_AKCENTAS)
         end
         if imgui.SmallButton("Kopijuoti tekstu##apz_kop") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kop") end
         kopijavimas.uzuomina("apz_kop")
@@ -5702,7 +5705,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             { "Pardavimai", formatuotiSuma(V.pard) },
             { "Su uniforma", A.trukme(V.uniforma) },
             { "Paketai", formatuotiSuma(V.paketai) },
-            { "Pliusai", formatuotiSuma(V.pliusai), "zalia" },
+            { "Procentai", formatuotiSuma(V.pliusai) .. " %", "zalia" },
             { "Darbo pelnas", formatuotiSuma(V.dp) .. " €" },
             { "Žaidė", string.format("%d iš %d", S.aktyviu or 0, #S.zmones) },
             { "Nauji / išėjo", S.nauji and string.format("%d / %d", #S.nauji, #S.isejo) or "–" },
@@ -5727,7 +5730,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
                 A.valmin(dd.uniforma), tostring(dd.paketai), tostring(dd.pliusai), formatuotiSuma(dd.dp), spalvos = { [7] = C("zalia") } }
         end
         y = y + A.lentele(dl, x0, y, w,
-            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." }, { "Paketai" }, { "Pliusai" }, { "D. p." } },
+            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." }, { "Paketai" }, { "%" }, { "D. p." } },
             eil, n > 0 and { "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma), tostring(V.paketai), tostring(V.pliusai),
                 formatuotiSuma(V.dp) } or nil) + 20
 
@@ -5773,7 +5776,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             dl:AddRectFilled(V2(x0, y), V2(x0 + 4, y + h), C("oranzine"), 2)
             A.rasyti(dl, x0 + 16, y + 6, "Savaitės darbuotojas", C("pilkas"))
             local nw = A.rasyti(dl, x0 + 16, y + 23, top.nickas, C("oranzine"), A.sriftai.didelis or titulinisSriftas)
-            local info = string.format("%d pliusų  •  %d pard.  •  %d iškv.  •  %s su unif.  •  %d paketų",
+            local info = string.format("%d %%  •  %d pard.  •  %d iškv.  •  %s su unif.  •  %d paketų",
                 top.pliusai, top.pard, top.iskv, A.trukme(top.uniforma), top.paketai)
             A.rasyti(dl, x0 + 16 + nw + 18, y + 29, info, C("tekstas"))
             y = y + h + 10
@@ -5809,23 +5812,23 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             tostring(V.paketai), tostring(V.pliusai), "+" .. V.misijos, formatuotiSuma(V.dp) } or nil
         y = y + A.lentele(dl, x0, y, w,
             { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." },
-              { "Paketai" }, { "Pliusai" }, { "Misijos" }, { "D. p." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  Misijos – pliusai už dienos misijas (jau įskaičiuoti).  D. p. – darbo pelnas.", C("pilkas"))
+              { "Paketai" }, { "%" }, { "Misijų %" }, { "D. p." } }, eil, suma) + 6
+        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  Misijų % – už dienos misijas (jau įskaičiuoti į %).  D. p. – darbo pelnas.", C("pilkas"))
         y = y + 21
-        -- už ką pliusai (taisyklės - kaip Pliusų skiltyje) ir iš ko susidarė suma
+        -- už ką procentai (taisyklės - kaip Pliusų skiltyje) ir iš ko susidarė suma
         local P = pliusai
         local taisykles = {
-            "Pliusai: kas " .. P.ISKV .. " iškv. – 1",
-            "kas " .. P.PARD .. " pard. – 1",
-            string.format("kas %d min. su unif. – 1 (tą dieną %d iškv. arba %d pard.)", P.MIN, P.ISKV, P.PARD),
-            string.format("kas %d paketai – 1 (iki %d per dieną)", misijos.PAKETAI, misijos.MAX_PROC),
-            string.format("įvykdyta dienos misija – %d", misijos.MISIJA_PROC),
+            "Procentai: kas " .. P.ISKV .. " iškv. – 1 %",
+            "kas " .. P.PARD .. " pard. – 1 %",
+            string.format("kas %d min. su unif. – 1 %% (tą dieną %d iškv. arba %d pard.)", P.MIN, P.ISKV, P.PARD),
+            string.format("kas %d paketai – 1 %% (iki %d %% per dieną)", misijos.PAKETAI, misijos.MAX_PROC),
+            string.format("įvykdyta dienos misija – %d %%", misijos.MISIJA_PROC),
         }
         for _, e in ipairs(A.lauzyti(taisykles, ", ", w - 4)) do
             A.rasyti(dl, x0, y, e, C("pilkas"))
             y = y + 21
         end
-        A.rasyti(dl, x0, y, string.format("Iš viso %d pliusų: už darbą %d, už paketus %d, už dienos misijas %d.",
+        A.rasyti(dl, x0, y, string.format("Iš viso %d %%: už darbą %d %%, už paketus %d %%, už dienos misijas %d %%.",
             V.pliusai, V.darbo, V.proc, V.misijos), C("pilkas"))
         y = y + 26
         if psl > 1 then
@@ -5873,7 +5876,7 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     local A, V = apzvalga, S.visi
     local t = {
         string.format("Prekeivių savaitės apžvalga %s – %s", nuoT, ikiT), "",
-        string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d | Pliusai: %d",
+        string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d | Procentai: %d %%",
             V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.pliusai),
         string.format("Darbo pelnas: %s € | Nauji darbuotojai: %s | Išėjo: %s",
             formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"),
@@ -5888,15 +5891,15 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     local top = S.zmones[1]
     if top and top.pliusai > 0 then
         t[#t + 1] = ""
-        t[#t + 1] = string.format("Savaitės darbuotojas: %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų)",
+        t[#t + 1] = string.format("Savaitės darbuotojas: %s – %d %% (%d pard., %d iškv., %s su unif., %d paketų)",
             top.nickas, top.pliusai, top.pard, top.iskv, A.trukme(top.uniforma), top.paketai)
     end
     t[#t + 1] = ""
     t[#t + 1] = "Darbuotojai:"
     for i, x in ipairs(S.zmones) do
-        t[#t + 1] = string.format("%d. %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų%s), D. p. %s €%s", i, x.nickas,
+        t[#t + 1] = string.format("%d. %s – %d %% (%d pard., %d iškv., %s su unif., %d paketų%s), D. p. %s €%s", i, x.nickas,
             x.pliusai, x.pard, x.iskv, A.trukme(x.uniforma), x.paketai,
-            x.misijos > 0 and (", +" .. x.misijos .. " už dienos misijas") or "", formatuotiSuma(x.dp),
+            x.misijos > 0 and (", +" .. x.misijos .. " % už dienos misijas") or "", formatuotiSuma(x.dp),
             x.naujas and (" (naujas" .. (type(x.naujas) == "string" and (", " .. x.naujas) or "") .. ")") or "")
     end
     if S.nauji then
