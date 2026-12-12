@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.9")
+script_version("1.13.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3211,6 +3211,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.0", pavadinimas = "Savaitės darbuotojas", pakeitimai = {
+        "Savaitės apžvalga: virš darbuotojų lentelės – „Savaitės darbuotojas“ (daugiausiai pliusų surinkęs darbuotojas) su pliusais, pardavimais, iškvietimais, minutėmis ir paketais. Jis parašytas ir skiltyje bei „Kopijuoti tekstu“ tekste.",
+    } },
     { versija = "1.12.9", pavadinimas = "Švaresnė apžvalga", pakeitimai = {
         "Savaitės apžvalgos lange apačioje liko tik „Uždaryti“: išimta „Sugeneruota … • versija“ eilutė ir mygtukai „Analizuoti“, „Iš naujo“, „Kopijuoti tekstu“ (jie liko skiltyje „Savaitės apžvalga“).",
     } },
@@ -5411,6 +5414,10 @@ TURINYS.apzvalga = function()
             V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.pliusai))
         TPilkas(string.format("Darbo pelnas: %s €   Nauji: %s   Išėjo: %s",
             formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
+        local top = S.zmones[1]
+        if top and top.pliusai > 0 then
+            T(string.format("Savaitės darbuotojas: %s (%d pliusų)", top.nickas, top.pliusai), SPALVA_AKCENTAS)
+        end
         if imgui.SmallButton("Kopijuoti tekstu##apz_kop") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kop") end
         kopijavimas.uzuomina("apz_kop")
     end
@@ -5717,6 +5724,20 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
     end
 
     local function darbuotojai(x0, y, w)
+        ---- savaitės darbuotojas (top 1 pagal pliusus)
+        local top = S.zmones[1]
+        if top and top.pliusai > 0 then
+            local h = 50
+            dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + h), C("korta"), 4)
+            dl:AddRectFilled(V2(x0, y), V2(x0 + 4, y + h), C("oranzine"), 2)
+            A.rasyti(dl, x0 + 16, y + 6, "Savaitės darbuotojas", C("pilkas"))
+            local nw = A.rasyti(dl, x0 + 16, y + 23, top.nickas, C("oranzine"), A.sriftai.didelis or titulinisSriftas)
+            local info = string.format("%d pliusų  •  %d pard.  •  %d iškv.  •  %s su unif.  •  %d paketų",
+                top.pliusai, top.pard, top.iskv, A.trukme(top.uniforma), top.paketai)
+            A.rasyti(dl, x0 + 16 + nw + 18, y + 29, info, C("tekstas"))
+            y = y + h + 10
+        end
+
         ---- darbuotojų lentelė (po EILUCIU_PUSLAPYJE)
         local viso = #S.zmones
         local psl = math.max(1, math.ceil(viso / A.EILUCIU_PUSLAPYJE))
@@ -5805,6 +5826,12 @@ function apzvalga.tekstu(S, nuoT, ikiT)
         for _, e in ipairs(S.prekes) do
             t[#t + 1] = string.format("%s: %s%s", e.pav, formatuotiSuma(e.kiekis), (e.vnt and e.vnt ~= "") and (" " .. e.vnt .. ".") or "")
         end
+    end
+    local top = S.zmones[1]
+    if top and top.pliusai > 0 then
+        t[#t + 1] = ""
+        t[#t + 1] = string.format("Savaitės darbuotojas: %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų)",
+            top.nickas, top.pliusai, top.pard, top.iskv, A.trukme(top.uniforma), top.paketai)
     end
     t[#t + 1] = ""
     t[#t + 1] = "Darbuotojai:"

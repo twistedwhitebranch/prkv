@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.0 – Savaitės darbuotojas
+- Savaitės apžvalga: virš darbuotojų lentelės – „Savaitės darbuotojas“ (daugiausiai pliusų surinkęs darbuotojas) su pliusais, pardavimais, iškvietimais, minutėmis ir paketais. Jis parašytas ir skiltyje bei „Kopijuoti tekstu“ tekste.
+
 ## 1.12.9 – Švaresnė apžvalga
 - Savaitės apžvalgos lange apačioje liko tik „Uždaryti“: išimta „Sugeneruota … • versija“ eilutė ir mygtukai „Analizuoti“, „Iš naujo“, „Kopijuoti tekstu“ (jie liko skiltyje „Savaitės apžvalga“).
 

@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.0",
+   "failas": "versijos/prekeiviai1130.lua",
+   "pastaba": "Savaitės darbuotojas"
+  },
+  {
    "versija": "1.12.9",
    "failas": "versijos/prekeiviai1129.lua",
    "pastaba": "Švaresnė apžvalga"
