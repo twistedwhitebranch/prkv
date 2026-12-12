@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.0")
+script_version("1.13.1")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3211,6 +3211,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.1", pavadinimas = "Nepermatomas apžvalgos langas", pakeitimai = {
+        "Savaitės apžvalgos langas visiškai nepermatomas (anksčiau fonas buvo 2 % permatomas).",
+    } },
     { versija = "1.13.0", pavadinimas = "Savaitės darbuotojas", pakeitimai = {
         "Savaitės apžvalga: virš darbuotojų lentelės – „Savaitės darbuotojas“ (daugiausiai pliusų surinkęs darbuotojas) su pliusais, pardavimais, iškvietimais, minutėmis ir paketais. Jis parašytas ir skiltyje bei „Kopijuoti tekstu“ tekste.",
     } },
@@ -5428,7 +5431,7 @@ end
 -- (Suvestinė, Darbuotojai): jei ekranas platus (1080p) – šalia vienas kito, kitaip – po vieną; kiekvienas telpa į vieną ekrano nuotrauką (F8); langas prisitaiko
 -- prie turinio aukščio. Piešiamas savo OnFrame, todėl gali būti atidarytas ir uždarius pagrindinį meniu.
 apzvalga.SPALVOS = {
-    fonas    = { 0.075, 0.070, 0.066, 0.98 },
+    fonas    = { 0.075, 0.070, 0.066, 1.00 },   -- visiškai nepermatomas (savininko noras)
     korta    = { 0.115, 0.105, 0.098, 1 },
     eilute   = { 0.140, 0.128, 0.118, 1 },
     linija   = { 0.30, 0.27, 0.25, 1 },

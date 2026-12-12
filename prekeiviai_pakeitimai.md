@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.1 – Nepermatomas apžvalgos langas
+- Savaitės apžvalgos langas visiškai nepermatomas (anksčiau fonas buvo 2 % permatomas).
+
 ## 1.13.0 – Savaitės darbuotojas
 - Savaitės apžvalga: virš darbuotojų lentelės – „Savaitės darbuotojas“ (daugiausiai pliusų surinkęs darbuotojas) su pliusais, pardavimais, iškvietimais, minutėmis ir paketais. Jis parašytas ir skiltyje bei „Kopijuoti tekstu“ tekste.
 

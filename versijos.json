@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.1",
+   "failas": "versijos/prekeiviai1131.lua",
+   "pastaba": "Nepermatomas apžvalgos langas"
+  },
+  {
    "versija": "1.13.0",
    "failas": "versijos/prekeiviai1130.lua",
    "pastaba": "Savaitės darbuotojas"
