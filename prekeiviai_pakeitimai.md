@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.5 – Apžvalga viename lange
+- Savaitės apžvalga: kai ekranas platus (1080p – nuo ~1790 px), suvestinė ir darbuotojų lentelė rodomos šalia vienas kito viename lange – visa apžvalga telpa į vieną F8 nuotrauką. Mažesniame ekrane – kaip anksčiau, dviem puslapiais. Lentelė puslapiais – tik kai darbuotojų daugiau nei 26.
+
 ## 1.12.4 – Be įspėjimų ir blogų kainų
 - Savaitės apžvalga: išimti įspėjimai ir blogos kainos – nebėra jų langelių suvestinėje, stulpelių „Blog. k.“ ir „Įspėj.“ darbuotojų lentelėje ir eilučių tekste. Analizė nebesiunčia /ispejimai ir /visipardavimai, tad vyksta greičiau.
 

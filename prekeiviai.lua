@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.4")
+script_version("1.12.5")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3047,6 +3047,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.5", pavadinimas = "Apžvalga viename lange", pakeitimai = {
+        "Savaitės apžvalga: kai ekranas platus (1080p – nuo ~1790 px), suvestinė ir darbuotojų lentelė rodomos šalia vienas kito viename lange – visa apžvalga telpa į vieną F8 nuotrauką. Mažesniame ekrane – kaip anksčiau, dviem puslapiais. Lentelė puslapiais – tik kai darbuotojų daugiau nei 26.",
+    } },
     { versija = "1.12.4", pavadinimas = "Be įspėjimų ir blogų kainų", pakeitimai = {
         "Savaitės apžvalga: išimti įspėjimai ir blogos kainos – nebėra jų langelių suvestinėje, stulpelių „Blog. k.“ ir „Įspėj.“ darbuotojų lentelėje ir eilučių tekste. Analizė nebesiunčia /ispejimai ir /visipardavimai, tad vyksta greičiau.",
     } },
@@ -3240,7 +3243,7 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "savaitės dienos misijos patikra (įvykdyta – +1 %). Tikrinama automatiškai." },
     { "Paketai",        "Visų darbuotojų paketai pagal dieną (/visidarbuotojai + /dstatistika): kas 5 – 1 %, iki 10 % "
                         .. "per dieną, nesvarbu, ar pildė anketą. Tikrinama automatiškai." },
-    { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (2 puslapiai – kiekvienas telpa į F8): iškvietimai, pardavimai, minutės, darbo pelnas, "
+    { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (1080p – viskas vienoje F8 nuotraukoje): iškvietimai, pardavimai, minutės, darbo pelnas, "
                         .. "paketai, /statistika kiekvienai dienai, nauji darbuotojai. Renkama paspaudus „Analizuoti“." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
@@ -5161,7 +5164,7 @@ TURINYS.apzvalga = function()
     end
     T("Savaitės apžvalga", nil, true)
     imgui.PushTextWrapPos(0)
-    TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 2 puslapiai – kiekvienas telpa į vieną F8 nuotrauką): %s <data> – iškvietimai, pardavimai, "
+    TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 1080p ekrane viskas telpa į vieną F8 nuotrauką, mažesniame – 2 puslapiai): %s <data> – iškvietimai, pardavimai, "
         .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; "
         .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama paspaudus „Analizuoti“, fone; šiandiena – po 23:59.",
         KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)")))
@@ -5237,7 +5240,7 @@ end
 
 ---------------------------------------------------------------- UI: SAVAITĖS APŽVALGOS LANGAS
 -- Atskiras paprastas langas (forumui): plokščios spalvos, oranžinė – tik akcentams. Du puslapiai
--- (Suvestinė, Darbuotojai), kiekvienas telpa į vieną ekrano nuotrauką (F8); langas prisitaiko
+-- (Suvestinė, Darbuotojai): jei ekranas platus (1080p) – šalia vienas kito, kitaip – po vieną; kiekvienas telpa į vieną ekrano nuotrauką (F8); langas prisitaiko
 -- prie turinio aukščio. Piešiamas savo OnFrame, todėl gali būti atidarytas ir uždarius pagrindinį meniu.
 apzvalga.SPALVOS = {
     fonas    = { 0.075, 0.070, 0.066, 0.98 },
@@ -5251,8 +5254,9 @@ apzvalga.SPALVOS = {
     zalia    = { 0.50, 0.82, 0.42, 1 },
 }
 apzvalga.sriftai = {}
-apzvalga.PLOTIS = 880            -- turinio plotis (px)
-apzvalga.EILUCIU_PUSLAPYJE = 30  -- darbuotojų lentelėje; daugiau – keli puslapiai
+apzvalga.PLOTIS = 880            -- turinio plotis (px), kai puslapiai rodomi po vieną
+apzvalga.KAIRE, apzvalga.DESINE, apzvalga.TARPAS = 800, 900, 24   -- kai telpa (1080p): abu puslapiai šalia
+apzvalga.EILUCIU_PUSLAPYJE = 26  -- darbuotojų lentelėje; daugiau – keli puslapiai
 apzvalga.puslapis, apzvalga.darbPuslapis = 1, 1
 apzvalga.PUSLAPIAI = { "Suvestinė", "Darbuotojai" }
 apzvalga.TRUMPOS_DIENOS = { [0] = "Sk", "Pr", "An", "Tr", "Kt", "Pn", "Št" }
@@ -5410,7 +5414,9 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
     local A, C = apzvalga, apzvalga.c
     local dl = imgui.GetWindowDrawList()
     local p = imgui.GetCursorScreenPos()
-    local w = A.PLOTIS
+    local sx = getScreenResolution()
+    local salia = sx >= A.KAIRE + A.DESINE + A.TARPAS + 60
+    local w = salia and (A.KAIRE + A.DESINE + A.TARPAS) or A.PLOTIS
     local x0, y = p.x, p.y
     local n = #S.dienos
     local V = S.visi
@@ -5427,9 +5433,9 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
     dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + 2), C("oranzine"))
     y = y + 12
 
-    ---- puslapiai
+    ---- puslapiai (kai netelpa šalia)
     imgui.SetCursorScreenPos(V2(x0, y))
-    for i, pav in ipairs(A.PUSLAPIAI) do
+    for i, pav in ipairs(salia and {} or A.PUSLAPIAI) do
         if i > 1 then imgui.SameLine(0, 6) end
         local pazymeta = i == A.puslapis
         if pazymeta then
@@ -5441,8 +5447,8 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         if pazymeta then imgui.PopStyleColor(3) end
     end
     local info = string.format("%d d.  •  darbuotojų: %d, žaidė: %d", n, #S.zmones, S.aktyviu or 0)
-    A.rasyti(dl, x0 + w - A.matuoti(info), y + 4, info, C("pilkas"))
-    y = y + 36
+    A.rasyti(dl, salia and x0 or (x0 + w - A.matuoti(info)), y + 4, info, C("pilkas"))
+    y = y + (salia and 30 or 36)
 
     ---- rinkimo eiga / klaidos
     if A.vyksta and A.vyksta.viso > 0 then
@@ -5461,7 +5467,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
     end
 
     if A.puslapis > #A.PUSLAPIAI then A.puslapis = 1 end
-    if A.puslapis == 1 then
+    local function suvestine(x0, y, w)
         ---- skaičiai (3 x 2)
         local tarpas, ch = 8, 58
         local cw = (w - 2 * tarpas) / 3
@@ -5524,7 +5530,10 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             y = y + auk + 20
         end
 
-    else
+        return y
+    end
+
+    local function darbuotojai(x0, y, w)
         ---- darbuotojų lentelė (po EILUCIU_PUSLAPYJE)
         local viso = #S.zmones
         local psl = math.max(1, math.ceil(viso / A.EILUCIU_PUSLAPYJE))
@@ -5572,6 +5581,15 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             y = y + 10
         end
 
+        return y
+    end
+
+    if salia then
+        y = math.max(suvestine(x0, y, A.KAIRE), darbuotojai(x0 + A.KAIRE + A.TARPAS, y, A.DESINE))
+    elseif A.puslapis == 1 then
+        y = suvestine(x0, y, w)
+    else
+        y = darbuotojai(x0, y, w)
     end
 
     ---- poraštė
@@ -5605,7 +5623,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
     imgui.SameLine()
     if imgui.Button("Uždaryti##apz_uzd") then A.atidaryta[0] = false end
     imgui.SameLine()
-    imgui.TextDisabled("Kiekvienas puslapis – atskira F8 nuotrauka.")
+    if not salia then imgui.TextDisabled("Kiekvienas puslapis – atskira F8 nuotrauka.") end
     imgui.Dummy(V2(w, 2))
 end
 
