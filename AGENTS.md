@@ -47,7 +47,7 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/ispejimai <nickas>` („įspėtas direktoriaus N kartus“,
   po „Paskutiniai darbo įspėjimai:“ – `[laikas] priežastis (nuo dir.|nuo pav.)`). Atskiras langas `apzvalga.piesti()`
   savo `imgui.OnFrame` (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias,
-  oranžinė tik akcentams (savininko noras – ne „žiaurus“ dizainas). 3 puslapiai (Suvestinė / Darbuotojai / Įspėjimai),
+  oranžinė tik akcentams (savininko noras – ne „žiaurus“ dizainas). 2 puslapiai (Suvestinė / Darbuotojai; atskiro įspėjimų puslapio savininkas nenori),
   kiekvienas turi tilpti į vieną F8 nuotrauką; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“.
   Šriftai `apzvalga.sriftai.didelis/antraste` kuriami `OnInitialize`.
 - Kita: Nustatymai, Pakeitimai.

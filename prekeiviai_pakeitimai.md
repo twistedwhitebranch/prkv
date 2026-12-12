@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.3 – Be įspėjimų puslapio
+- Savaitės apžvalga: išimtas puslapis „Įspėjimai“ (įspėjimų sąrašas ir blogos kainos pagal pardavėją). Liko „Suvestinė“ ir „Darbuotojai“; įspėjimų ir blogų kainų skaičiai lieka suvestinėje ir darbuotojų lentelėje.
+
 ## 1.12.2 – Analizė mygtuku
 - Savaitės apžvalga: analizė nebeprasideda pati – duomenys renkami tik paspaudus „Analizuoti“ (skiltyje arba apžvalgos lango apačioje). Kol nesurinkta, rodoma, ko trūksta.
 - Naujas „Analizuoti iš naujo“ (lange – „Iš naujo“, spausti du kartus): išmeta to laikotarpio darbuotojų sąrašus, /statistika, paketus ir įspėjimus ir surenka viską dar kartą (ir /visipardavimai). Lange rinkimo metu – „Stabdyti“.

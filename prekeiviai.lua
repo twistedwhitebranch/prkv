@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.2")
+script_version("1.12.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3186,6 +3186,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.3", pavadinimas = "Be įspėjimų puslapio", pakeitimai = {
+        "Savaitės apžvalga: išimtas puslapis „Įspėjimai“ (įspėjimų sąrašas ir blogos kainos pagal pardavėją). Liko „Suvestinė“ ir „Darbuotojai“; įspėjimų ir blogų kainų skaičiai lieka suvestinėje ir darbuotojų lentelėje.",
+    } },
     { versija = "1.12.2", pavadinimas = "Analizė mygtuku", pakeitimai = {
         "Savaitės apžvalga: analizė nebeprasideda pati – duomenys renkami tik paspaudus „Analizuoti“ (skiltyje arba apžvalgos lango apačioje). Kol nesurinkta, rodoma, ko trūksta.",
         "Naujas „Analizuoti iš naujo“ (lange – „Iš naujo“, spausti du kartus): išmeta to laikotarpio darbuotojų sąrašus, /statistika, paketus ir įspėjimus ir surenka viską dar kartą (ir /visipardavimai). Lange rinkimo metu – „Stabdyti“.",
@@ -3373,7 +3376,7 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "savaitės dienos misijos patikra (įvykdyta – +1 %). Tikrinama automatiškai." },
     { "Paketai",        "Visų darbuotojų paketai pagal dieną (/visidarbuotojai + /dstatistika): kas 5 – 1 %, iki 10 % "
                         .. "per dieną, nesvarbu, ar pildė anketą. Tikrinama automatiškai." },
-    { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (3 puslapiai – kiekvienas telpa į F8): iškvietimai, pardavimai, minutės, darbo pelnas, "
+    { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (2 puslapiai – kiekvienas telpa į F8): iškvietimai, pardavimai, minutės, darbo pelnas, "
                         .. "paketai, /statistika kiekvienai dienai, įspėjimai, blogos kainos, nauji darbuotojai. Renkama paspaudus „Analizuoti“." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
@@ -5294,7 +5297,7 @@ TURINYS.apzvalga = function()
     end
     T("Savaitės apžvalga", nil, true)
     imgui.PushTextWrapPos(0)
-    TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 3 puslapiai – kiekvienas telpa į vieną F8 nuotrauką): %s <data> – iškvietimai, pardavimai, "
+    TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 2 puslapiai – kiekvienas telpa į vieną F8 nuotrauką): %s <data> – iškvietimai, pardavimai, "
         .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; %s <nickas> – įspėjimai; %s – blogos kainos; "
         .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama paspaudus „Analizuoti“, fone; šiandiena – po 23:59.",
         KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)"),
@@ -5371,8 +5374,8 @@ TURINYS.apzvalga = function()
 end
 
 ---------------------------------------------------------------- UI: SAVAITĖS APŽVALGOS LANGAS
--- Atskiras paprastas langas (forumui): plokščios spalvos, oranžinė – tik akcentams. Trys puslapiai
--- (Suvestinė, Darbuotojai, Įspėjimai), kiekvienas telpa į vieną ekrano nuotrauką (F8); langas prisitaiko
+-- Atskiras paprastas langas (forumui): plokščios spalvos, oranžinė – tik akcentams. Du puslapiai
+-- (Suvestinė, Darbuotojai), kiekvienas telpa į vieną ekrano nuotrauką (F8); langas prisitaiko
 -- prie turinio aukščio. Piešiamas savo OnFrame, todėl gali būti atidarytas ir uždarius pagrindinį meniu.
 apzvalga.SPALVOS = {
     fonas    = { 0.075, 0.070, 0.066, 0.98 },
@@ -5389,7 +5392,7 @@ apzvalga.sriftai = {}
 apzvalga.PLOTIS = 880            -- turinio plotis (px)
 apzvalga.EILUCIU_PUSLAPYJE = 30  -- darbuotojų lentelėje; daugiau – keli puslapiai
 apzvalga.puslapis, apzvalga.darbPuslapis = 1, 1
-apzvalga.PUSLAPIAI = { "Suvestinė", "Darbuotojai", "Įspėjimai" }
+apzvalga.PUSLAPIAI = { "Suvestinė", "Darbuotojai" }
 apzvalga.TRUMPOS_DIENOS = { [0] = "Sk", "Pr", "An", "Tr", "Kt", "Pn", "Št" }
 
 function apzvalga.v4(vardas, alfa)
@@ -5595,6 +5598,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         y = y + 26
     end
 
+    if A.puslapis > #A.PUSLAPIAI then A.puslapis = 1 end
     if A.puslapis == 1 then
         ---- skaičiai (4 x 2)
         local tarpas, ch = 8, 58
@@ -5660,7 +5664,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             y = y + auk + 20
         end
 
-    elseif A.puslapis == 2 then
+    else
         ---- darbuotojų lentelė (po EILUCIU_PUSLAPYJE)
         local viso = #S.zmones
         local psl = math.max(1, math.ceil(viso / A.EILUCIU_PUSLAPYJE))
@@ -5710,43 +5714,6 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             y = y + 10
         end
 
-    else
-        ---- įspėjimai per laikotarpį
-        y = y + A.antraste(dl, x0, y, w, "Įspėjimai per laikotarpį")
-        if #S.ispejimai == 0 then
-            local beDuomenu = true
-            for _, x in ipairs(S.zmones) do if x.aktyvus ~= nil then beDuomenu = false break end end
-            A.rasyti(dl, x0, y, beDuomenu and "Įspėjimai dar renkami." or "Per šį laikotarpį įspėjimų nebuvo.",
-                beDuomenu and C("pilkas") or C("zalia"))
-            y = y + 32
-        else
-            local eil = {}
-            for _, e in ipairs(S.ispejimai) do
-                eil[#eil + 1] = { e.laikas:sub(6, 16), e.nickas, e.priezastis, e.dave ~= "" and e.dave or "–",
-                    spalvos = { [1] = C("pilkas"), [4] = C("pilkas") } }
-            end
-            y = y + A.lentele(dl, x0, y, w, { { "Laikas" }, { "Darbuotojas", kaire = true }, { "Priežastis", kaire = true, lankstus = true },
-                { "Davė" } }, eil) + 20
-        end
-        ---- blogos kainos pagal pardavėją
-        y = y + A.antraste(dl, x0, y, w, "Blogos kainos" .. (S.pardavimaiDalinai and (" (duomenys tik nuo " .. S.pardavimaiNuo .. ")") or ""))
-        if not S.blogu then
-            A.rasyti(dl, x0, y, "Dar nėra " .. KOMANDOS.pardavimai .. " duomenų.", C("pilkas"))
-            y = y + 32
-        elseif S.blogu == 0 then
-            A.rasyti(dl, x0, y, string.format("Blogų kainų nebuvo (iš %d pardavimų).", S.pardavimuIrasu), C("zalia"))
-            y = y + 32
-        else
-            local sar = {}
-            for _, x in ipairs(S.zmones) do if x.blogu > 0 then sar[#sar + 1] = x end end
-            table.sort(sar, function(a, b) if a.blogu ~= b.blogu then return a.blogu > b.blogu end return a.nickas:lower() < b.nickas:lower() end)
-            local eil = {}
-            for _, x in ipairs(sar) do
-                eil[#eil + 1] = { x.nickas, tostring(x.blogu), tostring(x.pardIrasu), spalvos = { [2] = C("raudona") } }
-            end
-            y = y + A.lentele(dl, x0, y, w, { { "Pardavėjas", kaire = true, lankstus = true }, { "Blogų kainų" }, { "Iš pardavimų" } },
-                eil, { "Iš viso", tostring(S.blogu), tostring(S.pardavimuIrasu) }) + 20
-        end
     end
 
     ---- poraštė

@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.3",
+   "failas": "versijos/prekeiviai1123.lua",
+   "pastaba": "Be įspėjimų puslapio"
+  },
+  {
    "versija": "1.12.2",
    "failas": "versijos/prekeiviai1122.lua",
    "pastaba": "Analizė mygtuku"
