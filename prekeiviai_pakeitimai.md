@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.8 – Kompaktiškesnė apžvalga
+- Savaitės apžvalga: „Parduota“ – viena kortelė trimis stulpeliais (ginklai, po jų narkotikai), todėl kairė pusė gerokai žemesnė ir dešinėje po darbuotojų lentele nebelieka didelio tuščio tarpo.
+
 ## 1.12.7 – Įsidarbinimo datos
 - Savaitės apžvalga: prie „naujas“ pilkai rašoma, kada įsidarbino (tik data), prie „išėjo“ – kada išėjo. Data imama iš /dirbau <nickas> – jis siunčiamas tik tiems, kurie pagal darbuotojų sąrašus atrodo nauji ar išėję.
 - „Išėjo“ dabar tikrinamas per /dirbau: rodomas tik tada, kai paskutinis prekeivio darbo įrašas – palikimas ar išmetimas per laikotarpį. Jei /dirbau rodo, kad žmogus įsidarbino dar prieš laikotarpį, „naujas“ nerodomas. Kol /dirbau dar nepatikrintas – rodoma pagal sąrašus, be datos.

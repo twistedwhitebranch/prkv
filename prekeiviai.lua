@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.7")
+script_version("1.12.8")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3211,6 +3211,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.8", pavadinimas = "Kompaktiškesnė apžvalga", pakeitimai = {
+        "Savaitės apžvalga: „Parduota“ – viena kortelė trimis stulpeliais (ginklai, po jų narkotikai), todėl kairė pusė gerokai žemesnė ir dešinėje po darbuotojų lentele nebelieka didelio tuščio tarpo.",
+    } },
     { versija = "1.12.7", pavadinimas = "Įsidarbinimo datos", pakeitimai = {
         "Savaitės apžvalga: prie „naujas“ pilkai rašoma, kada įsidarbino (tik data), prie „išėjo“ – kada išėjo. Data imama iš /dirbau <nickas> – jis siunčiamas tik tiems, kurie pagal darbuotojų sąrašus atrodo nauji ar išėję.",
         "„Išėjo“ dabar tikrinamas per /dirbau: rodomas tik tada, kai paskutinis prekeivio darbo įrašas – palikimas ar išmetimas per laikotarpį. Jei /dirbau rodo, kad žmogus įsidarbino dar prieš laikotarpį, „naujas“ nerodomas. Kol /dirbau dar nepatikrintas – rodoma pagal sąrašus, be datos.",
@@ -5683,24 +5686,26 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
             A.rasyti(dl, x0, y, "Dar nėra " .. KOMANDOS.statistika:match("^(/%S+)") .. " duomenų.", C("pilkas"))
             y = y + 30
         else
-            local grupes = { {}, {} }
-            for _, e in ipairs(S.prekes) do
-                local g = (e.vnt and e.vnt ~= "") and grupes[2] or grupes[1]
-                g[#g + 1] = e
-            end
-            local gw = (w - 8) / 2
+            -- viena kortelė, 3 stulpeliai (iš viršaus žemyn): ginklai, po jų narkotikai - kad kairė pusė nebūtų per aukšta
+            local eile = {}
+            for _, e in ipairs(S.prekes) do if not (e.vnt and e.vnt ~= "") then eile[#eile + 1] = e end end
+            for _, e in ipairs(S.prekes) do if e.vnt and e.vnt ~= "" then eile[#eile + 1] = e end end
+            local STULP = 3
+            local eiluciu = math.max(1, math.ceil(#eile / STULP))
+            local gw = w / STULP
             local eh = 22
-            local auk = math.max(#grupes[1], #grupes[2], 1) * eh + 12
-            for gi, g in ipairs(grupes) do
-                local gx = x0 + (gi - 1) * (gw + 8)
-                dl:AddRectFilled(V2(gx, y), V2(gx + gw, y + auk), C("korta"), 4)
-                for i, e in ipairs(g) do
-                    local ey = y + 6 + (i - 1) * eh
-                    local spalva = e.kiekis == 0 and C("pilkas") or C("tekstas")
-                    A.rasyti(dl, gx + 14, ey + 2, e.pav, spalva)
-                    local t = formatuotiSuma(e.kiekis) .. ((e.vnt and e.vnt ~= "") and (" " .. e.vnt .. ".") or "")
-                    A.rasyti(dl, gx + gw - 14 - A.matuoti(t), ey + 2, t, e.kiekis == 0 and C("pilkas") or C("oranzine"))
-                end
+            local auk = eiluciu * eh + 12
+            dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + auk), C("korta"), 4)
+            for si = 1, STULP - 1 do
+                dl:AddLine(V2(x0 + si * gw, y + 8), V2(x0 + si * gw, y + auk - 8), C("linija"), 1)
+            end
+            for i, e in ipairs(eile) do
+                local gx = x0 + math.floor((i - 1) / eiluciu) * gw
+                local ey = y + 6 + ((i - 1) % eiluciu) * eh
+                local spalva = e.kiekis == 0 and C("pilkas") or C("tekstas")
+                A.rasyti(dl, gx + 14, ey + 2, e.pav, spalva)
+                local t = formatuotiSuma(e.kiekis) .. ((e.vnt and e.vnt ~= "") and (" " .. e.vnt .. ".") or "")
+                A.rasyti(dl, gx + gw - 14 - A.matuoti(t), ey + 2, t, e.kiekis == 0 and C("pilkas") or C("oranzine"))
             end
             y = y + auk + 20
         end
