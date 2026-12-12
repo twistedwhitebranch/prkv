@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.11.0")
+script_version("1.12.0")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -57,6 +57,8 @@ local KOMANDOS = {
     visidarbuotojai = "/visidarbuotojai %s",  -- darbuotojai konkrečiai dienai (data MMMM-MM-DD)
     pardavimaiZaidejo = "/pardavimai %s",     -- „Paskutiniai <nickas> pardavimai“ (po 20, „Toliau“)
     dstatistika     = "/dstatistika %s %s",   -- darbuotojo statistika: nickas, data MMMM-MM-DD (veikia ir atsijungusiems)
+    statistika      = "/statistika %s",       -- „Statistika“: ką visas darbas pardavė tą dieną (data MMMM-MM-DD)
+    ispejimai       = "/ispejimai %s",        -- „Įspėjimai“: darbuotojo įspėjimai (nickas)
 }
 
 -- Pauzė tarp komandų (ms), kad neišmestų už flood.
@@ -76,6 +78,7 @@ local FAILAI = {
     dzinutes    = DUOMENU_APLANKAS .. "\\dzinutes.json",     -- /dzinute, /dzinute2 ankstesnės versijos
     misijos     = DUOMENU_APLANKAS .. "\\misijos.json",      -- dienos misijų anketos ir /dstatistika rezultatai
     paketai     = DUOMENU_APLANKAS .. "\\paketai.json",      -- visų darbuotojų paketai pagal dieną
+    apzvalga    = DUOMENU_APLANKAS .. "\\apzvalga.json",     -- savaitės apžvalga: /statistika ir /ispejimai
     atnaujinta  = DUOMENU_APLANKAS .. "\\atnaujinta.txt",   -- po atnaujinimo: iš kurios versijos
 }
 
@@ -102,6 +105,8 @@ local NUMATYTI_NUSTATYMAI = {
     reklamaAtsakymas = "Per greit prašote reklamos! Kita reklama galima po {liko}.",
     reklamaPaskutine = 0,        -- kada paskutinį kartą išsiųsta (os.time)
     reklamaKas = "",             -- kas tada paprašė
+    reklamaAuto = false,         -- auto skelbimas: pačiam rašyti reklamą kas reklamaAutoMin min
+    reklamaAutoMin = 15,         -- min tarp auto skelbimų (1-60)
     -- Respawn: į /r parašius "respawn" - /respawn 10
     respawn = false,
     respawnKomanda = "/respawn 10",
@@ -597,9 +602,10 @@ function pardavimai.atsitiktiniai()
     return r
 end
 
-function pardavimai.atnaujinti()
+-- isApzvalgos = true: kviečiama iš savaitės apžvalgos rinkimo (jis pats laiko „uzimtas“)
+function pardavimai.atnaujinti(isApzvalgos)
     local P = pardavimai
-    if uzimtas or rinkimas.pardavimai then
+    if (uzimtas and not isApzvalgos) or rinkimas.pardavimai then
         klaida("Palauk, kol baigsis ankstesnis veiksmas.") return
     end
     P.kraunama, P.klaida = true, nil
@@ -1365,18 +1371,19 @@ function automatai.komanda(A)
     return A.priesdelis .. t
 end
 
--- nickas = kas paprašė (nil - paspaustas mygtukas)
-function automatai.siusti(A, nickas)
+-- nickas = kas paprašė (nil - paspaustas mygtukas arba auto skelbimas: kas = "(automatiškai)")
+function automatai.siusti(A, nickas, kas)
     local k = automatai.komanda(A)
     if not k then
         klaida(A.pavadinimas .. ": " .. A.tuscia)
         autoIrasas(A, nickas or "-", "nenustatyta")
         return
     end
-    nust[A.id .. "Paskutine"], nust[A.id .. "Kas"] = os.time(), nickas or "(rankiniu būdu)"
+    kas = nickas or kas or "(rankiniu būdu)"
+    nust[A.id .. "Paskutine"], nust[A.id .. "Kas"] = os.time(), kas
     nustatymaiPakeisti = true
     autoSiusti(k)
-    autoIrasas(A, nickas or "(rankiniu būdu)", "išsiųsta: " .. k)
+    autoIrasas(A, kas, "išsiųsta: " .. k)
     pranesimas(string.format("%s: išsiųsta %s%s. Kitas – po %d min.", A.pavadinimas, k,
         nickas and (" (paprašė " .. nickas .. ")") or "", nust[A.id .. "Cd"]))
 end
@@ -1402,6 +1409,20 @@ local function autoTikrinti(A, nickas, zinute)
     atsakymas = atsakymas:gsub("{liko}", automatai.laikas(liko)):gsub("{nickas}", (nickas:gsub("%%", "%%%%")))
     autoSiusti("/r " .. atsakymas)
     autoIrasas(A, nickas, "per greit, atsakyta į /r (liko " .. automatai.laikas(liko) .. ")")
+end
+
+-- auto skelbimas (iš main ciklo kas sekundę): reklama į /d kas nust.reklamaAutoMin min.
+-- Laikas skaičiuojamas nuo paskutinės bet kokios reklamos (ir paprašytos racijoje), kad nesidubliuotų.
+function automatai.liko2()
+    return math.max(0, (nust.reklamaPaskutine or 0) + nust.reklamaAutoMin * 60 - os.time())
+end
+
+function automatai.autoSkelbimas()
+    local A = automatai[1]
+    if not nust.reklamaAuto or not automatai.komanda(A) or automatai.liko2() > 0 then return end
+    if uzimtas or not isSampAvailable() then return end   -- kol scriptas vaikšto po langus - palaukiam
+    if sampIsLocalPlayerSpawned and not sampIsLocalPlayerSpawned() then return end
+    automatai.siusti(A, nil, "(automatiškai)")
 end
 
 -- iš onServerMessage
@@ -2257,7 +2278,7 @@ function misijos.gautiDarbuotojus(data)
     if #eilutes > 0 then
         local z = {}
         for _, d in ipairs(eilutes) do
-            z[d.nickas:lower()] = { nickas = d.nickas, iskv = d.iskv, pard = d.pard, viso = d.viso, uniforma = d.uniforma }
+            z[d.nickas:lower()] = { nickas = d.nickas, iskv = d.iskv, pard = d.pard, viso = d.viso, uniforma = d.uniforma, dp = d.dp or 0 }
         end
         misijos.darbuotojai[data] = z
     end
@@ -2549,6 +2570,415 @@ function paketai.tikrinti(nuoT, ikiT)
     end)
 end
 
+---------------------------------------------------------------- SAVAITĖS APŽVALGA
+-- Visos savaitės (ar kito laikotarpio) prekeivių darbo suvestinė gražiame atskirame lange (forumui):
+--   /visidarbuotojai <data>   - kiekvieno darbuotojo iškvietimai, pardavimai, minutės su uniforma, darbo pelnas (D. p.)
+--   /statistika <data>        - ką visas darbas pardavė tą dieną ("AK-47: 400", "Kanapių: 0 g.", ...)
+--   /dstatistika <nick> <data> - paketai (bendri su Paketų skiltimi)
+--   /ispejimai <nickas>       - įspėjimai (kiek aktyvių, kurie duoti per laikotarpį)
+-- Duomenys kaupiami (išsaugomi), tad pakartotinai klausiama tik to, ko trūksta.
+local apzvalga = {
+    nuo = new.char[16](), iki = new.char[16](),
+    statistika = {},      -- [data] = { prekes = { {pav, kiekis, vnt} }, gauta }
+    ispejimai = {},       -- [nickas:lower()] = { nickas, aktyvus, irasai = { {laikas, priezastis, dave} }, gauta, laikas (os.time) }
+    vyksta = nil, stabdyti = false, klaida = nil,
+    atidaryta = new.bool(false), bandyta = {}, rodiklis = 1, cache = nil,
+    ISPEJIMU_GALIOJA = 30 * 60,   -- s: tiek laiko įspėjimų (ir /visipardavimai) iš naujo neklausiam
+}
+
+-- diena prieš laikotarpį: jos darbuotojų sąrašas lyginamas su laikotarpio - taip randami nauji ir išėję
+function apzvalga.pries(nuoT)
+    local t = datosLaikas(nuoT or "")
+    return t and os.date(DATOS_FORMATAS, t - 86400) or nil
+end
+
+-- ar /visipardavimai duomenys tinka laikotarpiui (serveris saugo 7 d.)
+function apzvalga.pardavimaiTinka(ikiT)
+    local D = pardavimai.duomenys
+    if not D then return false end
+    if D.atsitiktiniai then return nust.dev end
+    -- gauti po laikotarpio pabaigos - nebesikeis; kitaip - galioja 30 min
+    return (D.gauta or "") > (ikiT or "") .. " 23:59" or os.time() - (D.laikas or 0) < apzvalga.ISPEJIMU_GALIOJA
+end
+
+function apzvalga.issaugoti()
+    rasytiJson(FAILAI.apzvalga, { statistika = apzvalga.statistika, ispejimai = apzvalga.ispejimai })
+end
+
+-- /statistika langas (cp1257) -> { prekes } arba nil
+--   "2026-12-11 parduota:", "AK-47: 400", "Kanapių: 0 g.", "Heroino: 0 mg."
+function apzvalga.statistikosLangas(tekstas)
+    local prekes = {}
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        local t = apkarpyti(nuimtiSpalvas(dzU8((eil:gsub("\r$", "")))))
+        if not t:find("parduota", 1, true) then
+            local pav, sk, vnt = t:match("^([^:]+):%s*([%d%.,]+)%s*(%S*)")
+            if pav then
+                prekes[#prekes + 1] = { pav = apkarpyti(pav), kiekis = tonumber((sk:gsub("[%.,]", ""))) or 0, vnt = (vnt:gsub("%.$", "")) }
+            end
+        end
+    end
+    return #prekes > 0 and prekes or nil
+end
+
+-- /ispejimai langas (cp1257) -> { aktyvus, irasai }
+--   "Funny_Ness įspėtas direktoriaus 2 kartus", "Paskutiniai darbo įspėjimai:",
+--   "[2026-12-10 19:01:55] bloga kaina 2026-12-10 18:34:24", "... (nuo dir.)", "(nuo pav.)"
+function apzvalga.ispejimuLangas(tekstas)
+    local r = { aktyvus = 0, irasai = {} }
+    local paskutiniai = false
+    for eil in (tostring(tekstas) .. "\n"):gmatch("(.-)\n") do
+        local t = apkarpyti(nuimtiSpalvas(dzU8((eil:gsub("\r$", "")))))
+        local kartu = t:match("įspėtas.-(%d+)%s+kart")
+        if kartu then r.aktyvus = tonumber(kartu) or 0 end
+        if t:find("^Paskutiniai") then paskutiniai = true end
+        local laikas, priezastis = t:match("^%[(%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:?%d?%d?)%]%s*(.-)$")
+        if laikas and paskutiniai then
+            local dave = ""
+            local be, kas = priezastis:match("^(.-)%s*%(nuo%s+(%a+)%.?%)%s*$")
+            if be then
+                priezastis = be
+                kas = kas:lower()
+                dave = kas:find("^dir") and "direktorius" or (kas:find("^pav") and "pavaduotojas" or kas)
+            end
+            r.irasai[#r.irasai + 1] = { laikas = laikas, priezastis = apkarpyti(priezastis), dave = dave }
+        end
+    end
+    return r
+end
+
+-- laukia vieno lango (iš lua_thread), grąžina langą arba nil + chato eilutes
+local function apzLangas(komanda)
+    dzinutes.laukiama = { eile = {} }
+    prieiga.pauze()
+    dzinutes.chatas = {}
+    siusti(komanda)
+    local d = dzLaukti(LAUKTI_ILGIAUSIAI + 3)
+    local chatas = dzinutes.chatas or {}
+    dzinutes.chatas = nil
+    if d then dzUzdaryti(d) end
+    dzinutes.laukiama = nil
+    return d, chatas
+end
+
+-- ko trūksta laikotarpiui
+function apzvalga.trukstami(nuoT, ikiT)
+    local t = { darbuotojai = {}, statistika = {}, ispejimai = {}, pardavimai = not apzvalga.pardavimaiTinka(ikiT) }
+    local dienos = misijos.dienos(nuoT, ikiT)
+    local zmones, matyti = {}, {}
+    local function sarasas(data)
+        local z = misijos.darbuotojai[data]
+        -- senesni sąrašai neturėjo darbo pelno (dp) - perrenkam
+        local beDp = false
+        if z then for _, dv in pairs(z) do if dv.dp == nil then beDp = true end break end end
+        if not z or beDp then t.darbuotojai[#t.darbuotojai + 1] = data end
+        return z
+    end
+    local pries = #dienos > 0 and apzvalga.pries(dienos[1])
+    if pries then sarasas(pries) end
+    for _, data in ipairs(dienos) do
+        local z = sarasas(data)
+        if not apzvalga.statistika[data] then t.statistika[#t.statistika + 1] = data end
+        for k, dv in pairs(z or {}) do if not matyti[k] then matyti[k] = true zmones[#zmones + 1] = dv.nickas end end
+    end
+    local riba = (ikiT or "") .. " 23:59"
+    for _, n in ipairs(zmones) do
+        local s = apzvalga.ispejimai[n:lower()]
+        if not s or ((s.gauta or "") <= riba and os.time() - (s.laikas or 0) > apzvalga.ISPEJIMU_GALIOJA) then
+            t.ispejimai[#t.ispejimai + 1] = n
+        end
+    end
+    t.dienos = dienos
+    t.viso = #t.darbuotojai + #t.statistika + #t.ispejimai + (t.pardavimai and 1 or 0)
+    return t
+end
+
+-- automatinis rinkimas (iš skilties ir apžvalgos lango): nauja - iškart, nepavykę - dar iki 2 kartų kas 5 min
+function apzvalga.automatiskai(nuoT, ikiT)
+    local A = apzvalga
+    if uzimtas or rinkimas.pardavimai or A.vyksta or pardavimai.kraunama then return end
+    if #misijos.dienos(nuoT, ikiT) == 0 then return end
+    local raktas = nuoT .. "|" .. ikiT
+    local b = A.bandyta[raktas]
+    if b and (b.kartu >= 3 or os.time() - b.laikas < 300) then return end
+    local t = A.trukstami(nuoT, ikiT)
+    local _, pk = paketai.trukstami(nuoT, ikiT)
+    if t.viso == 0 and #pk == 0 then A.bandyta[raktas] = nil return end
+    b = b or { kartu = 0 }
+    b.kartu, b.laikas = b.kartu + 1, os.time()
+    A.bandyta[raktas] = b
+    A.rinkti(nuoT, ikiT)
+end
+
+function apzvalga.rinkti(nuoT, ikiT)
+    local A = apzvalga
+    if uzimtas or rinkimas.pardavimai then klaida("Palauk, kol baigsis ankstesnis veiksmas.") return end
+    local dienos = misijos.dienos(nuoT, ikiT)
+    if #dienos == 0 then A.klaida = "Pasirink praėjusias dienas (šiandienos statistika – tik po 23:59)." return end
+    if nust.dev then A.atsitiktiniai(dienos, A.pries(dienos[1])) return end
+    uzimtas, A.stabdyti, A.klaida = true, false, nil
+    prieiga.klaida = nil
+    A.vyksta = { dabar = 0, viso = 1, tekstas = "Pradedama..." }
+    pradetiEiga("Savaitės apžvalga", 1, false)
+    lua_thread.create(function()
+        local pavyko, kl = pcall(function()
+            local function zingsnis(tekstas)
+                A.vyksta.tekstas, eiga.tekstas = tekstas, "Apžvalga: " .. tekstas
+            end
+            local function kitas() A.vyksta.dabar, eiga.dabar = A.vyksta.dabar + 1, eiga.dabar + 1 end
+            local t = A.trukstami(nuoT, ikiT)
+            A.vyksta.viso = #t.darbuotojai + #t.statistika + (t.pardavimai and 1 or 0)
+            eiga.viso = A.vyksta.viso
+            -- 0. /visipardavimai (blogos kainos) - tas pats rinkimas kaip Pardavimų skiltyje
+            if t.pardavimai then
+                zingsnis(KOMANDOS.pardavimai)
+                pardavimai.atnaujinti(true)
+                wait(100)
+                while pardavimai.kraunama do wait(100) end
+                if prieiga.klaida then return "Neturi prieigos prie " .. KOMANDOS.pardavimai .. "." end
+                prieiga.pauze()
+                kitas()
+            end
+            -- 1. darbuotojai kiekvienai dienai (ir dienai prieš - naujiems rasti)
+            for _, data in ipairs(t.darbuotojai) do
+                if A.stabdyti then return nil end
+                zingsnis("/visidarbuotojai " .. data)
+                if not misijos.gautiDarbuotojus(data) then return "Neturi prieigos prie /visidarbuotojai." end
+                kitas()
+            end
+            -- 2. /statistika kiekvienai dienai
+            for _, data in ipairs(t.statistika) do
+                if A.stabdyti then return nil end
+                zingsnis("/statistika " .. data)
+                local d = apzLangas(string.format(KOMANDOS.statistika, data))
+                if prieiga.klaida then return "Neturi prieigos prie /statistika." end
+                local prekes = d and A.statistikosLangas(d.tekstas)
+                if prekes then A.statistika[data] = { prekes = prekes, gauta = os.date("%Y-%m-%d %H:%M") } end
+                kitas()
+            end
+            -- 3. paketai (tie patys, kaip Paketų skiltyje)
+            local _, zmones = paketai.trukstami(nuoT, ikiT)
+            t = A.trukstami(nuoT, ikiT)
+            A.vyksta.viso = A.vyksta.dabar + #zmones + #t.ispejimai
+            eiga.viso = A.vyksta.viso
+            for _, z in ipairs(zmones) do
+                if A.stabdyti then return nil end
+                local dv = z.dv
+                if (dv.viso or 0) == 0 and (dv.iskv or 0) == 0 and (dv.pard or 0) == 0 then
+                    paketai.rezultatai[z.raktas] = { paketai = 0, nezaide = true, gauta = os.date("%Y-%m-%d %H:%M") }
+                else
+                    zingsnis(string.format("/dstatistika %s %s", z.nickas, z.data))
+                    local r, kl2 = misijos.uzklausti(z.nickas, z.data)
+                    if not r then return kl2 end
+                    if r.klaida then paketai.rezultatai[z.raktas] = { klaida = r.klaida, komanda = r.komanda, gauta = r.gauta } end
+                end
+                kitas()
+            end
+            -- 4. įspėjimai kiekvienam darbuotojui
+            for _, n in ipairs(t.ispejimai) do
+                if A.stabdyti then return nil end
+                zingsnis("/ispejimai " .. n)
+                local d, chatas = apzLangas(string.format(KOMANDOS.ispejimai, n))
+                if prieiga.klaida then return "Neturi prieigos prie /ispejimai." end
+                local r
+                if d then
+                    r = A.ispejimuLangas(d.tekstas)
+                else
+                    -- be lango: gal serveris parašė chate (pvz. „neturi įspėjimų“)
+                    r = { aktyvus = 0, irasai = {}, chate = table.concat(chatas, " | ") }
+                end
+                r.nickas, r.gauta, r.laikas = n, os.date("%Y-%m-%d %H:%M"), os.time()
+                A.ispejimai[n:lower()] = r
+                kitas()
+            end
+            return nil
+        end)
+        dzinutes.laukiama, rinkimas.darbuotojai, dzinutes.chatas = nil, nil, nil
+        if not pavyko then kl = "Klaida: " .. tostring(kl) end
+        A.issaugoti()
+        paketai.issaugoti()
+        msIssaugoti()
+        A.vyksta, A.klaida = nil, kl
+        uzimtas = false
+        if kl then
+            klaida("Savaitės apžvalga: " .. kl)
+            baigtiEiga("nutraukta")
+        else
+            pranesimas("Savaitės apžvalga surinkta" .. (A.stabdyti and " (sustabdyta)." or "."))
+            baigtiEiga(A.stabdyti and "nutraukta" or nil)
+        end
+    end)
+end
+
+-- visa suvestinė iš sukauptų duomenų (piešimui)
+function apzvalga.suvestine(nuoT, ikiT)
+    local S = { dienos = misijos.dienos(nuoT, ikiT), zmones = {}, dienuDuomenys = {}, prekes = {}, ispejimai = {},
+        visi = { iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, ispejimu = 0, blogu = 0 },
+        trukstaSarasu = 0, trukstaStatistikos = 0, nauji = nil, isejo = nil, blogu = nil, ispKaina = 0 }
+    local pagal = {}
+    local function zmogus(k, nickas)
+        local x = pagal[k]
+        if not x then
+            x = { nickas = nickas, iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, dienu = 0,
+                ispejimu = 0, blogu = 0, netikrinta = 0 }
+            pagal[k] = x
+            S.zmones[#S.zmones + 1] = x
+        end
+        return x
+    end
+    for _, data in ipairs(S.dienos) do
+        local dd = { data = data, iskv = 0, pard = 0, uniforma = 0, dp = 0, paketai = 0, zmoniu = 0 }
+        S.dienuDuomenys[#S.dienuDuomenys + 1] = dd
+        local z = misijos.darbuotojai[data]
+        if not z then S.trukstaSarasu = S.trukstaSarasu + 1 end
+        for k, dv in pairs(z or {}) do
+            local x = zmogus(k, dv.nickas)
+            x.iskv, x.pard = x.iskv + (dv.iskv or 0), x.pard + (dv.pard or 0)
+            x.uniforma, x.viso, x.dp = x.uniforma + (dv.uniforma or 0), x.viso + (dv.viso or 0), x.dp + (dv.dp or 0)
+            if (dv.viso or 0) > 0 then x.dienu = x.dienu + 1 dd.zmoniu = dd.zmoniu + 1 end
+            local p = paketai.rezultatai[k .. "|" .. data]
+            if p and not p.klaida then
+                x.paketai, x.proc = x.paketai + (p.paketai or 0), x.proc + misijos.procentai(p.paketai)
+                dd.paketai = dd.paketai + (p.paketai or 0)
+            else
+                x.netikrinta = x.netikrinta + 1
+            end
+            dd.iskv, dd.pard, dd.uniforma, dd.dp = dd.iskv + (dv.iskv or 0), dd.pard + (dv.pard or 0), dd.uniforma + (dv.uniforma or 0), dd.dp + (dv.dp or 0)
+        end
+        -- /statistika
+        local st = apzvalga.statistika[data]
+        for _, pr in ipairs(st and st.prekes or {}) do
+            local e = S.prekes[pr.pav]
+            if not e then
+                e = { pav = pr.pav, kiekis = 0, vnt = pr.vnt, dienos = {} }
+                S.prekes[pr.pav] = e
+                S.prekes[#S.prekes + 1] = e
+            end
+            e.kiekis = e.kiekis + pr.kiekis
+            e.dienos[data] = (e.dienos[data] or 0) + pr.kiekis
+        end
+        if not st then S.trukstaStatistikos = S.trukstaStatistikos + 1 end
+    end
+    local pirma, paskutine = S.dienos[1], S.dienos[#S.dienos]
+    -- nauji / išėję: lyginam su diena prieš laikotarpį ir paskutine diena
+    local pries = pirma and misijos.darbuotojai[apzvalga.pries(pirma)]
+    if pries and paskutine and misijos.darbuotojai[paskutine] then
+        S.nauji, S.isejo = {}, {}
+        for k, x in pairs(pagal) do if not pries[k] then S.nauji[#S.nauji + 1] = x.nickas x.naujas = true end end
+        local pab = misijos.darbuotojai[paskutine]
+        for k, dv in pairs(pries) do if not pab[k] then S.isejo[#S.isejo + 1] = dv.nickas end end
+        for k, x in pairs(pagal) do if not pab[k] and not pries[k] then S.isejo[#S.isejo + 1] = x.nickas end end
+        for k, x in pairs(pagal) do if not pab[k] then x.isejo = true end end
+        table.sort(S.nauji, function(a, b) return a:lower() < b:lower() end)
+        table.sort(S.isejo, function(a, b) return a:lower() < b:lower() end)
+    end
+    -- įspėjimai per laikotarpį (įskaitant šiandieną, jei ji laikotarpyje)
+    local nuoLaikas, ikiLaikas = (nuoT or "") .. " 00:00:00", (ikiT or "") .. " 23:59:59"
+    for k, x in pairs(pagal) do
+        local s = apzvalga.ispejimai[k]
+        if s then
+            x.aktyvus = s.aktyvus
+            for _, e in ipairs(s.irasai or {}) do
+                if e.laikas >= nuoLaikas and e.laikas <= ikiLaikas then
+                    x.ispejimu = x.ispejimu + 1
+                    S.ispejimai[#S.ispejimai + 1] = { nickas = x.nickas, laikas = e.laikas, priezastis = e.priezastis, dave = e.dave }
+                    if e.priezastis:lower():find("kain", 1, true) then S.ispKaina = S.ispKaina + 1 end
+                end
+            end
+        end
+    end
+    table.sort(S.ispejimai, function(a, b) return a.laikas > b.laikas end)
+    -- blogos kainos iš /visipardavimai (serveris saugo 7 d. - senesnių dienų gali nebūti)
+    local D = pardavimai.duomenys
+    if D and D.irasai and pirma then
+        S.blogu, S.pardavimuIrasu = 0, 0
+        local seniausias
+        for _, e in ipairs(D.irasai) do
+            local d = e.data:sub(1, 10)
+            if not seniausias or d < seniausias then seniausias = d end
+            if d >= pirma and d <= paskutine then
+                S.pardavimuIrasu = S.pardavimuIrasu + 1
+                if pardavimai.blogas(e) then
+                    S.blogu = S.blogu + 1
+                    local x = pagal[e.pardavejas:lower()]
+                    if x then x.blogu = x.blogu + 1 end
+                end
+            end
+        end
+        S.pardavimaiNuo = seniausias
+        S.pardavimaiDalinai = seniausias ~= nil and seniausias > pirma
+    end
+    for _, x in ipairs(S.zmones) do
+        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc", "ispejimu", "blogu" }) do S.visi[f] = S.visi[f] + x[f] end
+    end
+    -- reitingas: pardavimai + iškvietimai, tada minutės su uniforma
+    table.sort(S.zmones, function(a, b)
+        local sa, sb = a.pard + a.iskv, b.pard + b.iskv
+        if sa ~= sb then return sa > sb end
+        if a.uniforma ~= b.uniforma then return a.uniforma > b.uniforma end
+        return a.nickas:lower() < b.nickas:lower()
+    end)
+    S.aktyviu = 0
+    for _, x in ipairs(S.zmones) do if x.dienu > 0 then S.aktyviu = S.aktyviu + 1 end end
+    return S
+end
+
+-- Dev režimui
+function apzvalga.atsitiktiniai(dienos, pries)
+    local zmones, buvo = {}, {}
+    for _ = 1, 60 do
+        local n = VARDAI[math.random(#VARDAI)] .. "_" .. PAVARDES[math.random(#PAVARDES)]
+        if not buvo[n] then buvo[n] = true zmones[#zmones + 1] = n end
+        if #zmones >= 12 then break end
+    end
+    if pries then
+        local z = {}
+        for i, n in ipairs(zmones) do if i > 2 then z[n:lower()] = { nickas = n, iskv = 0, pard = 0, viso = 0, uniforma = 0, dp = 0 } end end
+        z["senas_darbuotojas"] = { nickas = "Senas_Darbuotojas", iskv = 0, pard = 0, viso = 0, uniforma = 0, dp = 0 }
+        misijos.darbuotojai[pries] = z
+    end
+    local D = pardavimai.atsitiktiniai()
+    D.laikas = os.time()
+    for _, e in ipairs(D.irasai) do
+        e.pardavejas = zmones[math.random(#zmones)]
+        e.data = dienos[math.random(#dienos)] .. e.data:sub(11)
+    end
+    pardavimai.duomenys = D
+    local PREKES = { { "AK-47", "" }, { "Sniper Rifle", "" }, { "Shotgun", "" }, { "Tec-9", "" }, { "Desert Eagle", "" },
+        { "Silenced Pistol", "" }, { "9mm Pistol", "" }, { "Golfo lazda", "" }, { "Beisbolo lazda", "" }, { "Katana", "" },
+        { "Kanapių", "g" }, { "Heroino", "mg" }, { "Kokaino", "mg" } }
+    for _, data in ipairs(dienos) do
+        local z = {}
+        for _, n in ipairs(zmones) do
+            if math.random() < 0.75 then
+                local viso = math.random(20, 600)
+                z[n:lower()] = { nickas = n, iskv = math.random(0, 8), pard = math.random(0, 14), viso = viso,
+                    uniforma = math.random(0, viso), dp = math.random(0, 40) * 50000 }
+                paketai.rezultatai[n:lower() .. "|" .. data] = { paketai = math.random(0, 40), gauta = os.date("%Y-%m-%d %H:%M") }
+            else
+                -- sąraše visi darbuotojai, tik tą dieną nežaidė
+                z[n:lower()] = { nickas = n, iskv = 0, pard = 0, viso = 0, uniforma = 0, dp = 0 }
+                paketai.rezultatai[n:lower() .. "|" .. data] = { paketai = 0, nezaide = true, gauta = os.date("%Y-%m-%d %H:%M") }
+            end
+        end
+        misijos.darbuotojai[data] = z
+        local prekes = {}
+        for _, p in ipairs(PREKES) do
+            prekes[#prekes + 1] = { pav = p[1], vnt = p[2], kiekis = math.random() < 0.3 and 0 or math.random(1, p[2] ~= "" and 60 or 15) * (p[2] ~= "" and 100 or 50) }
+        end
+        apzvalga.statistika[data] = { prekes = prekes, gauta = os.date("%Y-%m-%d %H:%M") }
+    end
+    for _, n in ipairs(zmones) do
+        local irasai = {}
+        if math.random() < 0.35 then
+            local d = dienos[math.random(#dienos)]
+            irasai[1] = { laikas = d .. string.format(" %02d:%02d:00", math.random(10, 23), math.random(0, 59)), priezastis = "bloga kaina", dave = "direktorius" }
+        end
+        apzvalga.ispejimai[n:lower()] = { nickas = n, aktyvus = #irasai, irasai = irasai, gauta = os.date("%Y-%m-%d %H:%M"), laikas = os.time() }
+    end
+    pranesimas("(Dev) Savaitės apžvalga: sugeneruoti atsitiktiniai duomenys.")
+end
+
 ---------------------------------------------------------------- UI: BŪSENA
 local ui = {
     atidarytas = new.bool(false),
@@ -2574,6 +3004,7 @@ KONST.SKIRTUKAI = {
     { id = "pliusai",     pavadinimas = "Pliusai" },
     { id = "misijos",     pavadinimas = "Dienos misijos" },
     { id = "paketai",     pavadinimas = "Paketai" },
+    { id = "apzvalga",    pavadinimas = "Savaitės apžvalga" },
     { grupe = "Direktorius" },
     { id = "dzinute",     pavadinimas = "/dzinute" },
     { id = "dzinute2",    pavadinimas = "/dzinute2" },
@@ -2732,6 +3163,12 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.0", pavadinimas = "Savaitės apžvalga", pakeitimai = {
+        "Nauja skiltis „Savaitės apžvalga“ (Prekeiviai): pasirinktas laikotarpis (numatyta – praėjusi savaitė Pr–Sk) ir mygtukas „Atidaryti apžvalgą“, kuris atidaro atskirą oranžinį langą – tinka nuotraukai į forumą. Langas lieka atidarytas ir uždarius pagrindinį meniu.",
+        "Apžvalgos lange: kortelės (iškvietimai, pardavimai, valandos su uniforma, paketai ir %, darbo pelnas, įspėjimai, blogos kainos, nauji darbuotojai), dienų dinamikos stulpeliai (pardavimai / iškvietimai / su uniforma / paketai / darbo pelnas / kiek žaidė) su vidurkio linija, parduotos prekės (ginklai ir narkotikai) ir lentelė „Pagal dienas“, savaitės lyderių trejetas, visų darbuotojų lentelė su „naujas“ / „išėjo“ žymomis, darbuotojų kaita ir įspėjimų sąrašas. „Kopijuoti tekstu“ – visa apžvalga tekstu.",
+        "Duomenys renkami automatiškai fone: /visidarbuotojai <data> kiekvienai dienai (ir dienai prieš laikotarpį – nauji ir išėję randami lyginant sąrašus), /statistika <data> kiekvienai dienai, /dstatistika paketams (bendri su Paketų skiltimi), /ispejimai <nickas> kiekvienam darbuotojui (skaičiuojami per laikotarpį duoti) ir /visipardavimai blogoms kainoms (serveris saugo 7 d.). Kas jau surinkta, neklausiama dar kartą.",
+        "Reklama: naujas „Auto skelbimas“ – reklama į /d pačiam kas nustatytą laiką (1–60 min). Laikas skaičiuojamas nuo paskutinės bet kokios reklamos (ir tos, kurios paprašė racijoje), kad nesidubliuotų; veikia ir uždarius meniu, o kol scriptas renka duomenis per langus – palaukia.",
+    } },
     { versija = "1.11.0", pavadinimas = "Paketai", pakeitimai = {
         "Nauja skiltis „Paketai“ (Prekeiviai): visų darbuotojų paketai pasirinktame laikotarpyje, nesvarbu, ar pildė dienos misijos anketą. Kiekvienai praėjusiai dienai /visidarbuotojai <data>, kiekvienam tą dieną žaidusiam – /dstatistika (nežaidusiems – 0 be užklausos). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Lentelė: nickas, paketų, %, paspaudus – kiekviena diena; „Kopijuoti“. Tikrinama automatiškai fone, nepavykę – dar 2 kartus kas 5 min.",
         "Dienos misijos: paketai nebeskaičiuojami (jie – Paketų skiltyje), nepildžiusieji nebe rodomi; % stulpelis – tik +1 už įvykdytą misiją. Abi skiltys naudoja tuos pačius /dstatistika ir /visidarbuotojai rezultatus, tad tas pats neklausiama dukart.",
@@ -2896,7 +3333,7 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "kopijuoti ir įklijuoti viską – scriptas pats paspaudžia Redaguoti ir įveda pakeistas eilutes." },
     { "/dzinute2",      "Tas pats antrai žinutei, plius rango, nuo kurio leidžiama žiūrėti, pasirinkimas." },
     { "Reklama",        "Kai kas nors į /r parašo „reklama“, scriptas į /d parašo tavo žinutę; cooldown 1–15 min, per jį į /r "
-                        .. "atsakoma, kad per greit." },
+                        .. "atsakoma, kad per greit. Auto skelbimas – reklama pačiam kas 1–60 min." },
     { "Respawn",        "Kai kas nors į /r parašo „respawn“, scriptas parašo /respawn 10; cooldown 1–15 min, per jį į /r "
                         .. "atsakoma, kad per greit." },
     { "/rlogas",        "Pokalbių išrašas: scriptas perverčia visus puslapius pasirinktoms dienoms ir parodo viską vienoje vietoje "
@@ -2905,6 +3342,8 @@ KONST.PAGRINDINIO_SKILTYS = {
                         .. "savaitės dienos misijos patikra (įvykdyta – +1 %). Tikrinama automatiškai." },
     { "Paketai",        "Visų darbuotojų paketai pagal dieną (/visidarbuotojai + /dstatistika): kas 5 – 1 %, iki 10 % "
                         .. "per dieną, nesvarbu, ar pildė anketą. Tikrinama automatiškai." },
+    { "Savaitės apžvalga", "Visos savaitės darbas gražiame oranžiniame lange forumui: iškvietimai, pardavimai, minutės, darbo pelnas, "
+                        .. "paketai, /statistika kiekvienai dienai, įspėjimai, blogos kainos, nauji darbuotojai. Renkama automatiškai." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -4055,6 +4494,25 @@ local function autoSkiltis(A)
     slankiklisInt(id .. "Cd", "Cooldown", 1, 15, "%d min")
     imgui.Spacing()
 
+    if id == "reklama" then
+        imgui.Separator()
+        zymimasis("reklamaAuto", "Auto skelbimas", "pačiam rašyti reklamą į /d kas nustatytą laiką")
+        slankiklisInt("reklamaAutoMin", "Kas kiek", 1, 60, "%d min")
+        if nust.reklamaAuto then
+            if not k then
+                T("Žinutė nenustatyta – auto skelbimas nesiųs.", SPALVA_GELTONA)
+            else
+                local liko2 = automatai.liko2()
+                T(liko2 > 0 and ("Kitas auto skelbimas po " .. automatai.laikas(liko2)) or "Auto skelbimas bus išsiųstas dabar.", SPALVA_ZALIA)
+            end
+            imgui.PushTextWrapPos(0)
+            TPilkas("Laikas skaičiuojamas nuo paskutinės reklamos (ir tos, kurios paprašė racijoje), kad nesidubliuotų. "
+                .. "Veikia ir uždarius meniu; kol scriptas renka duomenis per langus – palaukia.")
+            imgui.PopTextWrapPos()
+        end
+        imgui.Spacing()
+    end
+
     zymimasis(id .. "Atsakyti", "Per cooldown atsakyti į /r", "kad per greit prašo")
     if nust[id .. "Atsakyti"] then
         imgui.PushItemWidth(-1)
@@ -4794,6 +5252,714 @@ TURINYS.paketai = function()
     imgui.EndChild()
 end
 
+TURINYS.apzvalga = function()
+    local A = apzvalga
+    if skaityti(A.nuo) == "" then
+        -- numatyta: praėjusi pilna savaitė (Pr-Sk)
+        local dabar = os.time()
+        local savDiena = (tonumber(os.date("%w", dabar)) + 6) % 7
+        irasyti(A.nuo, os.date(DATOS_FORMATAS, dabar - (savDiena + 7) * 86400))
+        irasyti(A.iki, os.date(DATOS_FORMATAS, dabar - (savDiena + 1) * 86400))
+    end
+    T("Savaitės apžvalga", nil, true)
+    imgui.PushTextWrapPos(0)
+    TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui): %s <data> – iškvietimai, pardavimai, "
+        .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; %s <nickas> – įspėjimai; %s – blogos kainos; "
+        .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama automatiškai, fone; šiandiena – po 23:59.",
+        KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)"),
+        KOMANDOS.ispejimai:match("^(/%S+)"), KOMANDOS.pardavimai))
+    imgui.PopTextWrapPos()
+    imgui.Separator()
+
+    imgui.PushItemWidth(100)
+    imgui.InputText("Nuo##apz_nuo", A.nuo, ffi.sizeof(A.nuo))
+    imgui.SameLine()
+    imgui.InputText("Iki##apz_iki", A.iki, ffi.sizeof(A.iki))
+    imgui.PopItemWidth()
+    local dabar = os.time()
+    local savDiena = (tonumber(os.date("%w", dabar)) + 6) % 7
+    local function nustatyti(a, b) irasyti(A.nuo, os.date(DATOS_FORMATAS, a)) irasyti(A.iki, os.date(DATOS_FORMATAS, b)) end
+    imgui.SameLine()
+    if imgui.SmallButton("Praėjusi savaitė##apz_p") then nustatyti(dabar - (savDiena + 7) * 86400, dabar - (savDiena + 1) * 86400) end
+    imgui.SameLine()
+    if imgui.SmallButton("Ši savaitė##apz_s") then nustatyti(dabar - savDiena * 86400, dabar) end
+    imgui.SameLine()
+    if imgui.SmallButton("7 d.##apz_7") then nustatyti(dabar - 7 * 86400, dabar - 86400) end
+
+    local nuoT, ikiT = skaityti(A.nuo), skaityti(A.iki)
+    local dienos = misijos.dienos(nuoT, ikiT)
+    A.automatiskai(nuoT, ikiT)
+
+    if A.vyksta and uzimtas then
+        if imgui.SmallButton("Stabdyti##apz_stop") then A.stabdyti = true end
+        imgui.SameLine()
+        TPilkas(string.format("Renkama... %d / %d   %s", A.vyksta.dabar, A.vyksta.viso, A.vyksta.tekstas or ""))
+    elseif #dienos == 0 then
+        T("Pasirink laikotarpį (praėjusias dienas).", SPALVA_GELTONA)
+    else
+        local t = A.trukstami(nuoT, ikiT)
+        local _, pk = paketai.trukstami(nuoT, ikiT)
+        local dalys = {}
+        if #t.darbuotojai > 0 then dalys[#dalys + 1] = #t.darbuotojai .. " d. darbuotojų sąrašų" end
+        if #t.statistika > 0 then dalys[#dalys + 1] = #t.statistika .. " d. /statistika" end
+        if #pk > 0 then dalys[#dalys + 1] = #pk .. " paketų" end
+        if #t.ispejimai > 0 then dalys[#dalys + 1] = #t.ispejimai .. " įspėjimų" end
+        if t.pardavimai then dalys[#dalys + 1] = KOMANDOS.pardavimai end
+        if #dalys == 0 then
+            T(string.format("Visi duomenys surinkti (%d d.).", #dienos), SPALVA_ZALIA)
+        else
+            imgui.PushTextWrapPos(0)
+            TPilkas("Dar trūksta: " .. table.concat(dalys, ", ") .. ". Bus surinkta automatiškai.")
+            imgui.PopTextWrapPos()
+        end
+    end
+    if A.klaida then
+        imgui.PushTextWrapPos(0)
+        T(A.klaida, SPALVA_RAUDONA)
+        imgui.PopTextWrapPos()
+    end
+    imgui.Spacing()
+    if spalvotasMygtukas((A.atidaryta[0] and "Apžvalga atidaryta (uždaryti)" or "Atidaryti apžvalgą") .. "##apz_atid",
+            imgui.ImVec4(0.86, 0.42, 0.02, 1), imgui.ImVec2(-1, 38)) then
+        A.atidaryta[0] = not A.atidaryta[0]
+    end
+    imgui.Spacing()
+    if #dienos > 0 then
+        local S = A.suvestine(nuoT, ikiT)
+        local V = S.visi
+        imgui.Separator()
+        T(string.format("%s – %s:", nuoT, ikiT))
+        TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d (+%d %%)",
+            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc))
+        TPilkas(string.format("Darbo pelnas: %s €   Įspėjimai: %d   Blogos kainos: %s   Nauji: %s   Išėjo: %s",
+            formatuotiSuma(V.dp), V.ispejimu, S.blogu and tostring(S.blogu) or "–",
+            S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
+        if imgui.SmallButton("Kopijuoti tekstu##apz_kop") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kop") end
+        kopijavimas.uzuomina("apz_kop")
+    end
+end
+
+---------------------------------------------------------------- UI: SAVAITĖS APŽVALGOS LANGAS
+-- Atskiras oranžinis langas (forumui). Viskas piešiama DrawList'u, kad atrodytų kaip ataskaita, o ne kaip nustatymai.
+-- Piešiamas savo OnFrame, todėl gali būti atidarytas ir uždarius pagrindinį meniu.
+apzvalga.SPALVOS = {
+    fonas    = { 0.060, 0.043, 0.032, 0.98 },
+    korta    = { 0.118, 0.078, 0.048, 1 },
+    korta2   = { 0.150, 0.098, 0.058, 1 },
+    oranzine = { 1.00, 0.55, 0.00, 1 },
+    gintaras = { 1.00, 0.76, 0.28, 1 },
+    gilus    = { 0.78, 0.26, 0.00, 1 },
+    tekstas  = { 1.00, 0.94, 0.86, 1 },
+    pilkas   = { 0.70, 0.58, 0.47, 1 },
+    raudona  = { 1.00, 0.38, 0.30, 1 },
+    zalia    = { 0.58, 0.86, 0.36, 1 },
+    auksas   = { 1.00, 0.80, 0.18, 1 },
+    sidabras = { 0.80, 0.81, 0.86, 1 },
+    bronza   = { 0.82, 0.50, 0.24, 1 },
+}
+apzvalga.sriftai = {}
+apzvalga.RODIKLIAI = {
+    { "Pardavimai", "pard" }, { "Iškvietimai", "iskv" }, { "Su uniforma", "uniforma" },
+    { "Paketai", "paketai" }, { "Darbo pelnas", "dp" }, { "Žaidė", "zmoniu" },
+}
+apzvalga.TRUMPOS_DIENOS = { [0] = "Sk", "Pr", "An", "Tr", "Kt", "Pn", "Št" }
+
+function apzvalga.v4(vardas, alfa)
+    local v = apzvalga.SPALVOS[vardas]
+    return imgui.ImVec4(v[1], v[2], v[3], alfa or v[4])
+end
+function apzvalga.c(vardas, alfa) return imgui.ColorConvertFloat4ToU32(apzvalga.v4(vardas, alfa)) end
+
+function apzvalga.trukme(min)
+    min = math.floor(min or 0)
+    if min < 60 then return min .. " min." end
+    return string.format("%d val. %02d min.", math.floor(min / 60), min % 60)
+end
+
+-- trumpas skaičius stulpelio viršui: 12.500.000 -> "12,5 mln."
+function apzvalga.trumpai(v, rodiklis)
+    if rodiklis == "uniforma" then return math.floor(v / 60) .. " h" end
+    if v >= 1000000 then return (string.format("%.1f mln.", v / 1000000):gsub("%.", ",", 1)) end
+    if v >= 10000 then return math.floor(v / 1000) .. " tūkst." end
+    return formatuotiSuma(v)
+end
+
+function apzvalga.vid(v, n) return (string.format("%.1f", n > 0 and v / n or 0):gsub("%.", ",")) end
+
+-- ISO savaitės numeris (be os.date("%V"), kurio Windows gali nepalaikyti)
+function apzvalga.savaitesNr(data)
+    local t = datosLaikas(data or "")
+    if not t then return nil end
+    local d = os.date("*t", t)
+    local isoDiena = (d.wday + 5) % 7 + 1
+    local nr = math.floor((d.yday - isoDiena + 10) / 7)
+    if nr < 1 then nr = 52 elseif nr > 52 then
+        -- 53-ia arba jau kitų metų 1-a
+        local gruodzio31 = os.date("*t", os.time({ year = d.year, month = 12, day = 31, hour = 12 }))
+        if (gruodzio31.wday + 5) % 7 + 1 < 4 then nr = 1 end
+    end
+    return nr
+end
+
+local function V2(x, y) return imgui.ImVec2(x, y) end
+
+-- tekstas į DrawList (su pasirinktu šriftu); grąžina plotį, aukštį
+function apzvalga.rasyti(dl, x, y, tekstas, spalva, sriftas)
+    if sriftas then imgui.PushFont(sriftas) end
+    dl:AddText(V2(x, y), spalva, tekstas)
+    local d = imgui.CalcTextSize(tekstas)
+    if sriftas then imgui.PopFont() end
+    return d.x, d.y
+end
+function apzvalga.matuoti(tekstas, sriftas)
+    if sriftas then imgui.PushFont(sriftas) end
+    local d = imgui.CalcTextSize(tekstas)
+    if sriftas then imgui.PopFont() end
+    return d.x, d.y
+end
+
+-- žodžių sąrašas -> eilutės, telpančios į plotį
+function apzvalga.lauzyti(zodziai, skyriklis, plotisPx)
+    local eil, dabar = {}, ""
+    for i, z in ipairs(zodziai) do
+        local naujas = dabar == "" and z or (dabar .. skyriklis .. z)
+        if dabar ~= "" and apzvalga.matuoti(naujas) > plotisPx then
+            eil[#eil + 1] = dabar .. skyriklis
+            dabar = z
+        else
+            dabar = naujas
+        end
+        if i == #zodziai then eil[#eil + 1] = dabar end
+    end
+    return eil
+end
+
+-- skilties antraštė: oranžinis kvadratėlis, storas tekstas, blėstanti linija
+function apzvalga.antraste(dl, x, y, w, tekstas, desinej)
+    local C = apzvalga.c
+    dl:AddRectFilled(V2(x, y + 5), V2(x + 5, y + 19), C("oranzine"), 1)
+    local tw = apzvalga.rasyti(dl, x + 13, y, tekstas, C("tekstas"), titulinisSriftas)
+    local x1, x2 = x + 13 + tw + 12, x + w - (desinej or 0)
+    if x2 > x1 then
+        dl:AddRectFilledMultiColor(V2(x1, y + 12), V2(x2, y + 13), C("oranzine", 0.55), C("oranzine", 0), C("oranzine", 0), C("oranzine", 0.55))
+    end
+    return 30
+end
+
+function apzvalga.kortele(dl, x, y, cw, ch, pav, reiksme, apacia, spalva)
+    local A, C = apzvalga, apzvalga.c
+    dl:AddRectFilled(V2(x, y), V2(x + cw, y + ch), C("korta"), 8)
+    dl:AddRectFilledMultiColor(V2(x + 1, y + 1), V2(x + cw - 1, y + ch * 0.5), C("oranzine", 0.07), C("oranzine", 0), C("oranzine", 0), C("oranzine", 0.07))
+    dl:AddRect(V2(x, y), V2(x + cw, y + ch), C("oranzine", 0.22), 8)
+    dl:AddRectFilled(V2(x, y + 12), V2(x + 4, y + ch - 12), spalva, 2)
+    A.rasyti(dl, x + 16, y + 10, pav, C("pilkas"))
+    local sriftas = A.sriftai.didelis
+    if A.matuoti(reiksme, sriftas) > cw - 26 then sriftas = titulinisSriftas end
+    A.rasyti(dl, x + 16, y + 30, reiksme, spalva, sriftas)
+    dl:PushClipRect(V2(x, y), V2(x + cw - 8, y + ch), true)
+    A.rasyti(dl, x + 16, y + ch - 25, apacia, C("pilkas"))
+    dl:PopClipRect()
+end
+
+-- kapsulė (logotipui)
+function apzvalga.kapsule(dl, x, y, ilgis, r)
+    local C = apzvalga.c
+    local cy, vid = y + r, x + ilgis / 2
+    dl:AddCircleFilled(V2(x + r, cy), r, C("oranzine"), 20)
+    dl:AddRectFilled(V2(x + r, y), V2(vid, y + 2 * r), C("oranzine"))
+    dl:AddRectFilled(V2(vid, y), V2(x + ilgis - r, y + 2 * r), C("tekstas"))
+    dl:AddCircleFilled(V2(x + ilgis - r, cy), r, C("tekstas"), 20)
+    dl:AddLine(V2(x + r, y + r * 0.55), V2(x + ilgis - r, y + r * 0.55), imgui.ColorConvertFloat4ToU32(imgui.ImVec4(1, 1, 1, 0.35)), 2)
+    dl:AddLine(V2(vid, y), V2(vid, y + 2 * r), C("gilus"), 1.5)
+end
+
+function apzvalga.piesti()
+    local A = apzvalga
+    if not A.atidaryta[0] then return end
+    local nuoT, ikiT = skaityti(A.nuo), skaityti(A.iki)
+    A.automatiskai(nuoT, ikiT)
+    local laikas = localClock()
+    local raktas = nuoT .. "|" .. ikiT
+    if not A.cache or A.cache.raktas ~= raktas or laikas - A.cache.laikas > 0.5 then
+        A.cache = { raktas = raktas, laikas = laikas, S = A.suvestine(nuoT, ikiT) }
+    end
+    local sx, sy = getScreenResolution()
+    imgui.SetNextWindowSize(V2(math.min(1020, sx * 0.92), sy * 0.86), imgui.Cond.FirstUseEver)
+    imgui.SetNextWindowPos(V2(sx / 2, sy / 2), imgui.Cond.FirstUseEver, V2(0.5, 0.5))
+    local k = imgui.Col
+    local spalvos = {
+        { k.WindowBg, "fonas" }, { k.Border, "oranzine", 0.55 }, { k.ScrollbarBg, "fonas" },
+        { k.ScrollbarGrab, "gilus", 0.8 }, { k.ScrollbarGrabHovered, "oranzine" }, { k.ScrollbarGrabActive, "gintaras" },
+        { k.Button, "korta2" }, { k.ButtonHovered, "gilus" }, { k.ButtonActive, "oranzine" },
+        { k.Text, "tekstas" }, { k.TextDisabled, "pilkas" }, { k.Separator, "oranzine", 0.35 },
+    }
+    for _, x in ipairs(spalvos) do imgui.PushStyleColor(x[1], A.v4(x[2], x[3])) end
+    -- apvalūs kampai ir didesni tarpai tik šiam langui (stilius skaitomas per Begin)
+    local st = imgui.GetStyle()
+    local senasKampas, senasTarpas = st.WindowRounding, imgui.ImVec2(st.WindowPadding.x, st.WindowPadding.y)
+    st.WindowRounding, st.WindowPadding = 10, V2(18, 16)
+    local matomas = imgui.Begin("Savaitės apžvalga##prkv_apz", A.atidaryta, imgui.WindowFlags.NoTitleBar + imgui.WindowFlags.NoCollapse)
+    st.WindowRounding, st.WindowPadding = senasKampas, senasTarpas
+    if matomas then A.turinys(A.cache.S, nuoT, ikiT) end
+    imgui.End()
+    imgui.PopStyleColor(#spalvos)
+end
+
+function apzvalga.turinys(S, nuoT, ikiT)
+    local A, C = apzvalga, apzvalga.c
+    local dl = imgui.GetWindowDrawList()
+    local p = imgui.GetCursorScreenPos()
+    local w = imgui.GetContentRegionAvail().x
+    local x0, y = p.x, p.y
+    local n = #S.dienos
+    local V = S.visi
+
+    ---- antraštė
+    local H = 108
+    dl:AddRectFilledMultiColor(V2(x0, y), V2(x0 + w, y + H), C("gilus", 0.95), C("korta"), C("korta"), C("gilus", 0.70))
+    dl:PushClipRect(V2(x0, y), V2(x0 + w, y + H), true)
+    for i = 0, 16 do
+        local lx = x0 + w - 300 + i * 22
+        dl:AddLine(V2(lx, y + H), V2(lx + H * 0.6, y), C("oranzine", 0.07), 9)
+    end
+    dl:PopClipRect()
+    A.kapsule(dl, x0 + 20, y + 20, 42, 9)
+    A.rasyti(dl, x0 + 74, y + 18, "NARKOTIKŲ PREKEIVIAI", C("gintaras"), titulinisSriftas)
+    A.rasyti(dl, x0 + 18, y + 42, "Savaitės apžvalga", C("tekstas"), A.sriftai.antraste or A.sriftai.didelis or titulinisSriftas)
+    A.rasyti(dl, x0 + 20, y + H - 26, string.format("%s  —  %s   •   %d d.   •   darbuotojų: %d, žaidė: %d",
+        nuoT, ikiT, n, #S.zmones, S.aktyviu or 0), C("tekstas", 0.85))
+    local nr = A.savaitesNr(S.dienos[1])
+    if nr and n == 7 then
+        local tekstas = nr .. " SAVAITĖ"
+        local tw = A.matuoti(tekstas, A.sriftai.didelis)
+        A.rasyti(dl, x0 + w - tw - 22, y + H - 46, tekstas, C("oranzine", 0.9), A.sriftai.didelis)
+    end
+    dl:AddRectFilledMultiColor(V2(x0, y + H - 3), V2(x0 + w, y + H), C("oranzine"), C("gintaras", 0.3), C("gintaras", 0.3), C("oranzine"))
+    imgui.SetCursorScreenPos(V2(x0 + w - 30, y + 8))
+    if imgui.Button("×##apz_x", V2(24, 22)) then A.atidaryta[0] = false end
+    y = y + H + 8
+
+    ---- rinkimo eiga
+    if A.vyksta and A.vyksta.viso > 0 then
+        local f = math.min(1, A.vyksta.dabar / A.vyksta.viso)
+        dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + 4), C("korta2"), 2)
+        dl:AddRectFilledMultiColor(V2(x0, y), V2(x0 + w * f, y + 4), C("gilus"), C("gintaras"), C("gintaras"), C("gilus"))
+        A.rasyti(dl, x0, y + 8, string.format("Renkama %d / %d: %s", A.vyksta.dabar, A.vyksta.viso, A.vyksta.tekstas or ""), C("pilkas"))
+        y = y + 32
+    elseif n == 0 then
+        A.rasyti(dl, x0, y, "Pasirink laikotarpį (praėjusias dienas) skiltyje „Savaitės apžvalga“.", C("gintaras"))
+        y = y + 28
+    end
+    if A.klaida then
+        A.rasyti(dl, x0, y, A.klaida, C("raudona"))
+        y = y + 24
+    end
+
+    ---- kortelės (4 x 2)
+    local tarpas, ch = 10, 94
+    local cw = (w - 3 * tarpas) / 4
+    local aktyviuIsp = 0
+    for _, x in ipairs(S.zmones) do aktyviuIsp = aktyviuIsp + (x.aktyvus or 0) end
+    local netikrinta = 0
+    for _, x in ipairs(S.zmones) do netikrinta = netikrinta + x.netikrinta end
+    local korteles = {
+        { "IŠKVIETIMAI", formatuotiSuma(V.iskv), "vid. " .. A.vid(V.iskv, n) .. " per dieną", C("oranzine") },
+        { "PARDAVIMAI", formatuotiSuma(V.pard), "vid. " .. A.vid(V.pard, n) .. " per dieną", C("oranzine") },
+        { "SU UNIFORMA", math.floor(V.uniforma / 60) .. " val.", string.format("+%d min. • žaista %d val.", V.uniforma % 60, math.floor(V.viso / 60)), C("gintaras") },
+        { "PAKETAI", formatuotiSuma(V.paketai), string.format("+%d %% pliusų%s", V.proc, netikrinta > 0 and " • dar renkama" or ""), C("gintaras") },
+        { "DARBO PELNAS", formatuotiSuma(V.dp) .. " €", "vid. " .. formatuotiSuma(n > 0 and math.floor(V.dp / n) or 0) .. " € per dieną", C("auksas") },
+        { "ĮSPĖJIMAI", tostring(V.ispejimu), string.format("už kainas %d • aktyvūs %d", S.ispKaina, aktyviuIsp),
+            V.ispejimu > 0 and C("raudona") or C("zalia") },
+        { "BLOGOS KAINOS", S.blogu and tostring(S.blogu) or "–",
+            S.blogu and (string.format("iš %d pardavimų", S.pardavimuIrasu) .. (S.pardavimaiDalinai and (" (nuo " .. S.pardavimaiNuo:sub(6) .. ")") or ""))
+                or "dar nėra " .. KOMANDOS.pardavimai .. " duomenų",
+            (S.blogu or 0) > 0 and C("raudona") or C("zalia") },
+        { "NAUJI DARBUOTOJAI", S.nauji and tostring(#S.nauji) or "–", S.isejo and ("išėjo: " .. #S.isejo) or "lyginama su diena prieš",
+            C("zalia") },
+    }
+    for i, kt in ipairs(korteles) do
+        local stulp, eil = (i - 1) % 4, math.floor((i - 1) / 4)
+        A.kortele(dl, x0 + stulp * (cw + tarpas), y + eil * (ch + tarpas), cw, ch, kt[1], kt[2], kt[3], kt[4])
+    end
+    y = y + 2 * ch + tarpas + 22
+
+    ---- dienų dinamika
+    local R = A.RODIKLIAI[A.rodiklis] or A.RODIKLIAI[1]
+    local mygtukuPlotis = 0
+    for _, r in ipairs(A.RODIKLIAI) do mygtukuPlotis = mygtukuPlotis + A.matuoti(r[1]) + 2 * imgui.GetStyle().FramePadding.x + 4 end
+    y = y + A.antraste(dl, x0, y, w, "Dienų dinamika", mygtukuPlotis + 10) - 30
+    imgui.SetCursorScreenPos(V2(x0 + w - mygtukuPlotis, y + 1))
+    for i, r in ipairs(A.RODIKLIAI) do
+        if i > 1 then imgui.SameLine(0, 4) end
+        local pazymeta = i == A.rodiklis
+        if pazymeta then
+            imgui.PushStyleColor(imgui.Col.Button, A.v4("oranzine"))
+            imgui.PushStyleColor(imgui.Col.Text, imgui.ImVec4(0.08, 0.04, 0.01, 1))
+        end
+        if imgui.SmallButton(r[1] .. "##apz_r" .. i) then A.rodiklis = i end
+        if pazymeta then imgui.PopStyleColor(2) end
+    end
+    y = y + 32
+    local gh = 200
+    dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + gh), C("korta"), 8)
+    dl:AddRect(V2(x0, y), V2(x0 + w, y + gh), C("oranzine", 0.18), 8)
+    if n > 0 then
+        local virsus, apacia = y + 30, y + gh - 42
+        local ih = apacia - virsus
+        local reiksmes, max, suma = {}, 0, 0
+        for i, dd in ipairs(S.dienuDuomenys) do
+            reiksmes[i] = dd[R[2]] or 0
+            max, suma = math.max(max, reiksmes[i]), suma + reiksmes[i]
+        end
+        for g = 0, 3 do
+            local gy = apacia - ih * g / 3
+            dl:AddLine(V2(x0 + 14, gy), V2(x0 + w - 14, gy), C("oranzine", g == 0 and 0.35 or 0.08), 1)
+        end
+        local slotas = (w - 28) / n
+        local bw = math.min(slotas * 0.56, 70)
+        for i, v in ipairs(reiksmes) do
+            local cx = x0 + 14 + slotas * (i - 0.5)
+            local bh = max > 0 and math.max(v > 0 and 3 or 0, ih * v / max) or 0
+            local geriausia = v == max and v > 0
+            if geriausia then
+                dl:AddRectFilled(V2(cx - bw / 2 - 5, apacia - bh - 5), V2(cx + bw / 2 + 5, apacia), C("oranzine", 0.16), 6)
+            end
+            if bh > 0 then
+                dl:AddRectFilledMultiColor(V2(cx - bw / 2, apacia - bh), V2(cx + bw / 2, apacia),
+                    C("gintaras"), C("gintaras"), C("gilus"), C("gilus"))
+            end
+            local tekstas = A.trumpai(v, R[2])
+            local tw = A.matuoti(tekstas, titulinisSriftas)
+            A.rasyti(dl, cx - tw / 2, apacia - bh - 24, tekstas, geriausia and C("gintaras") or C("tekstas"), titulinisSriftas)
+            local data = S.dienos[i]
+            local sd = A.TRUMPOS_DIENOS[misijos.savaitesDiena(data) or 0]
+            local dw = A.matuoti(sd, titulinisSriftas)
+            A.rasyti(dl, cx - dw / 2, apacia + 4, sd, C("tekstas"), titulinisSriftas)
+            local mw = A.matuoti(data:sub(6))
+            A.rasyti(dl, cx - mw / 2, apacia + 22, data:sub(6), C("pilkas"))
+        end
+        -- vidurkio linija (punktyrinė)
+        if max > 0 then
+            local vy = apacia - ih * (suma / n) / max
+            local lx = x0 + 14
+            while lx < x0 + w - 14 do
+                dl:AddLine(V2(lx, vy), V2(math.min(lx + 6, x0 + w - 14), vy), C("tekstas", 0.35), 1)
+                lx = lx + 12
+            end
+            local vt = "vid. " .. A.trumpai(math.floor(suma / n), R[2])
+            local vw = A.matuoti(vt)
+            dl:AddRectFilled(V2(x0 + w - 22 - vw, vy - 10), V2(x0 + w - 10, vy + 10), C("korta2"), 4)
+            A.rasyti(dl, x0 + w - 16 - vw, vy - 8, vt, C("gintaras"))
+        end
+    end
+    y = y + gh + 22
+
+    ---- parduotos prekės
+    y = y + A.antraste(dl, x0, y, w, "Parduotos prekės" .. (S.trukstaStatistikos > 0 and string.format(" (trūksta %d d.)", S.trukstaStatistikos) or ""))
+    if #S.prekes == 0 then
+        A.rasyti(dl, x0 + 4, y, "Dar nėra " .. KOMANDOS.statistika:match("^(/%S+)") .. " duomenų.", C("pilkas"))
+        y = y + 30
+    else
+        local grupes = { { pav = "Ginklai", sar = {} }, { pav = "Narkotikai", sar = {} } }
+        for _, e in ipairs(S.prekes) do
+            local g = (e.vnt and e.vnt ~= "") and grupes[2] or grupes[1]
+            g.sar[#g.sar + 1] = e
+        end
+        local gw = (w - tarpas) / 2
+        local eilA = 24
+        local auk = 40 + math.max(#grupes[1].sar, #grupes[2].sar, 1) * eilA + 8
+        for gi, g in ipairs(grupes) do
+            local gx = x0 + (gi - 1) * (gw + tarpas)
+            dl:AddRectFilled(V2(gx, y), V2(gx + gw, y + auk), C("korta"), 8)
+            dl:AddRect(V2(gx, y), V2(gx + gw, y + auk), C("oranzine", 0.18), 8)
+            A.rasyti(dl, gx + 14, y + 10, g.pav, C("gintaras"), titulinisSriftas)
+            local max = 0
+            for _, e in ipairs(g.sar) do max = math.max(max, e.kiekis) end
+            local juostaNuo, juostaIki = gx + gw * 0.40, gx + gw - 104
+            for i, e in ipairs(g.sar) do
+                local ey = y + 40 + (i - 1) * eilA
+                local nulis = e.kiekis == 0
+                A.rasyti(dl, gx + 14, ey, e.pav, nulis and C("pilkas", 0.7) or C("tekstas"))
+                dl:AddRectFilled(V2(juostaNuo, ey + 5), V2(juostaIki, ey + 13), C("korta2"), 3)
+                if max > 0 and e.kiekis > 0 then
+                    dl:AddRectFilledMultiColor(V2(juostaNuo, ey + 5), V2(juostaNuo + (juostaIki - juostaNuo) * e.kiekis / max, ey + 13),
+                        C("gilus"), C("gintaras"), C("gintaras"), C("gilus"))
+                end
+                local tekstas = formatuotiSuma(e.kiekis) .. ((e.vnt and e.vnt ~= "") and (" " .. e.vnt .. ".") or "")
+                local tw = A.matuoti(tekstas)
+                A.rasyti(dl, gx + gw - 14 - tw, ey, tekstas, nulis and C("pilkas", 0.7) or C("tekstas"))
+            end
+            if #g.sar == 0 then A.rasyti(dl, gx + 14, y + 40, "–", C("pilkas")) end
+        end
+        y = y + auk + 14
+
+        -- prekės pagal dienas (šilumos žemėlapis)
+        local eilutes = {}
+        for _, e in ipairs(S.prekes) do if e.kiekis > 0 then eilutes[#eilutes + 1] = e end end
+        if #eilutes > 0 and n > 0 then
+            local vardoW = 0
+            for _, e in ipairs(eilutes) do vardoW = math.max(vardoW, A.matuoti(e.pav)) end
+            vardoW = vardoW + 28
+            local visoW = 90
+            local lw = (w - vardoW - visoW) / n
+            local eh = 24
+            local auk2 = (#eilutes + 1) * eh + 12
+            dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + auk2), C("korta"), 8)
+            dl:AddRect(V2(x0, y), V2(x0 + w, y + auk2), C("oranzine", 0.18), 8)
+            local hy = y + 6
+            A.rasyti(dl, x0 + 14, hy + 3, "Pagal dienas", C("pilkas"))
+            for i, data in ipairs(S.dienos) do
+                local t = A.TRUMPOS_DIENOS[misijos.savaitesDiena(data) or 0] .. " " .. data:sub(9)
+                local tw = A.matuoti(t)
+                A.rasyti(dl, x0 + vardoW + lw * (i - 0.5) - tw / 2, hy + 3, t, C("pilkas"))
+            end
+            local vw = A.matuoti("Iš viso")
+            A.rasyti(dl, x0 + w - visoW / 2 - vw / 2 - 6, hy + 3, "Iš viso", C("gintaras"))
+            for r, e in ipairs(eilutes) do
+                local ry = hy + r * eh
+                if r % 2 == 0 then dl:AddRectFilled(V2(x0 + 4, ry), V2(x0 + w - 4, ry + eh), C("korta2", 0.6)) end
+                A.rasyti(dl, x0 + 14, ry + 3, e.pav, C("tekstas"))
+                local max = 0
+                for _, data in ipairs(S.dienos) do max = math.max(max, e.dienos[data] or 0) end
+                for i, data in ipairs(S.dienos) do
+                    local v = e.dienos[data] or 0
+                    local lx = x0 + vardoW + lw * (i - 1)
+                    if v > 0 then
+                        dl:AddRectFilled(V2(lx + 2, ry + 2), V2(lx + lw - 2, ry + eh - 2), C("oranzine", 0.10 + 0.62 * v / max), 3)
+                    end
+                    local t = v > 0 and A.trumpai(v) or "·"
+                    local tw = A.matuoti(t)
+                    A.rasyti(dl, lx + lw / 2 - tw / 2, ry + 3, t, v > 0 and C("tekstas") or C("pilkas", 0.6))
+                end
+                local t = formatuotiSuma(e.kiekis)
+                local tw = A.matuoti(t, titulinisSriftas)
+                A.rasyti(dl, x0 + w - visoW / 2 - tw / 2 - 6, ry + 2, t, C("gintaras"), titulinisSriftas)
+            end
+            y = y + auk2 + 22
+        else
+            y = y + 8
+        end
+    end
+
+    ---- lyderiai
+    local lyderiai = {}
+    for _, x in ipairs(S.zmones) do
+        if #lyderiai < 3 and (x.pard + x.iskv > 0 or x.uniforma > 0) then lyderiai[#lyderiai + 1] = x end
+    end
+    if #lyderiai > 0 then
+        y = y + A.antraste(dl, x0, y, w, "Savaitės lyderiai")
+        local MEDALIAI = { "auksas", "sidabras", "bronza" }
+        local lw = (w - 2 * tarpas) / 3
+        local lh = 76
+        for i, x in ipairs(lyderiai) do
+            local lx = x0 + (i - 1) * (lw + tarpas)
+            local m = MEDALIAI[i]
+            dl:AddRectFilledMultiColor(V2(lx, y), V2(lx + lw, y + lh), C(m, 0.16), C("korta"), C("korta"), C(m, 0.10))
+            dl:AddRect(V2(lx, y), V2(lx + lw, y + lh), C(m, 0.45), 8)
+            dl:AddCircleFilled(V2(lx + 34, y + lh / 2), 21, C(m), 28)
+            dl:AddCircle(V2(lx + 34, y + lh / 2), 25, C(m, 0.4), 28, 2)
+            local nrT = tostring(i)
+            local nw, nh = A.matuoti(nrT, A.sriftai.didelis)
+            A.rasyti(dl, lx + 34 - nw / 2, y + lh / 2 - nh / 2, nrT, imgui.ColorConvertFloat4ToU32(imgui.ImVec4(0.12, 0.07, 0.02, 1)), A.sriftai.didelis)
+            dl:PushClipRect(V2(lx, y), V2(lx + lw - 6, y + lh), true)
+            A.rasyti(dl, lx + 68, y + 14, x.nickas, C("tekstas"), titulinisSriftas)
+            A.rasyti(dl, lx + 68, y + 40, string.format("%d pard. • %d iškv. • %d val.", x.pard, x.iskv, math.floor(x.uniforma / 60)), C("pilkas"))
+            dl:PopClipRect()
+        end
+        y = y + lh + 22
+    end
+
+    ---- darbuotojų lentelė
+    y = y + A.antraste(dl, x0, y, w, "Darbuotojai")
+    local STULPELIAI = {
+        { "#", function(i) return tostring(i) end },
+        { "Darbuotojas", nil },
+        { "Žaidė", function(_, x) return x.dienu .. " d." end },
+        { "Iškv.", function(_, x) return tostring(x.iskv) end },
+        { "Pard.", function(_, x) return tostring(x.pard) end },
+        { "Su unif.", function(_, x) return string.format("%d:%02d", math.floor(x.uniforma / 60), x.uniforma % 60) end },
+        { "Paketai", function(_, x) return tostring(x.paketai) end },
+        { "%", function(_, x) return x.proc > 0 and ("+" .. x.proc) or "0" end },
+        { "D. p.", function(_, x) return formatuotiSuma(x.dp) end },
+        { "Blog. k.", function(_, x) return S.blogu and tostring(x.blogu) or "–" end },
+        { "Įspėj.", function(_, x) return tostring(x.ispejimu) .. ((x.aktyvus or 0) > 0 and (" (" .. x.aktyvus .. ")") or "") end },
+    }
+    local VISO_EILUTE = { "", "Iš viso", "", tostring(V.iskv), tostring(V.pard),
+        string.format("%d:%02d", math.floor(V.uniforma / 60), V.uniforma % 60), tostring(V.paketai), "+" .. V.proc,
+        formatuotiSuma(V.dp), S.blogu and tostring(S.blogu) or "–", tostring(V.ispejimu) }
+    local plociai, viso = {}, 0
+    for si, s in ipairs(STULPELIAI) do
+        local pl = math.max(A.matuoti(s[1]), A.matuoti(VISO_EILUTE[si], titulinisSriftas))
+        if s[2] then
+            for i, x in ipairs(S.zmones) do pl = math.max(pl, A.matuoti(s[2](i, x))) end
+        end
+        plociai[si] = pl + 20
+        if si ~= 2 then viso = viso + plociai[si] end
+    end
+    plociai[2] = math.max(plociai[2] + 70, w - 24 - viso)
+    local eh = 25
+    local lent = (#S.zmones + 2) * eh + 12
+    dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + lent), C("korta"), 8)
+    dl:AddRect(V2(x0, y), V2(x0 + w, y + lent), C("oranzine", 0.18), 8)
+    local function langeliai(ry, reiksmes, spalvos, sriftas)
+        local lx = x0 + 12
+        for si = 1, #STULPELIAI do
+            local t = reiksmes[si] or ""
+            local tw = A.matuoti(t, sriftas)
+            local tx = si == 2 and lx + 6 or (lx + plociai[si] / 2 - tw / 2)
+            A.rasyti(dl, tx, ry + 4, t, spalvos[si] or spalvos.visi, sriftas)
+            lx = lx + plociai[si]
+        end
+    end
+    local hy = y + 6
+    local antr = {}
+    for si, s in ipairs(STULPELIAI) do antr[si] = s[1] end
+    langeliai(hy, antr, { visi = C("gintaras") })
+    dl:AddLine(V2(x0 + 8, hy + eh), V2(x0 + w - 8, hy + eh), C("oranzine", 0.4), 1)
+    local MEDALIAI = { "auksas", "sidabras", "bronza" }
+    for i, x in ipairs(S.zmones) do
+        local ry = hy + i * eh
+        if i % 2 == 0 then dl:AddRectFilled(V2(x0 + 4, ry), V2(x0 + w - 4, ry + eh), C("korta2", 0.7)) end
+        if MEDALIAI[i] and (x.pard + x.iskv > 0 or x.uniforma > 0) then
+            dl:AddRectFilled(V2(x0 + 4, ry + 3), V2(x0 + 7, ry + eh - 3), C(MEDALIAI[i]))
+        end
+        local r = {}
+        for si, s in ipairs(STULPELIAI) do r[si] = s[2] and s[2](i, x) or x.nickas end
+        local pagr = x.dienu > 0 and C("tekstas") or C("pilkas", 0.75)
+        langeliai(ry, r, {
+            visi = pagr, [1] = C("pilkas"),
+            [10] = x.blogu > 0 and C("raudona") or pagr,
+            [11] = (x.ispejimu > 0 or (x.aktyvus or 0) > 0) and C("raudona") or pagr,
+            [8] = x.proc > 0 and C("zalia") or pagr,
+        })
+        -- žymos šalia nicko
+        local zx = x0 + 12 + plociai[1] + 6 + A.matuoti(x.nickas) + 8
+        local function zyma(tekstas, spalva)
+            local tw = A.matuoti(tekstas)
+            dl:AddRectFilled(V2(zx, ry + 5), V2(zx + tw + 10, ry + eh - 5), C(spalva, 0.22), 4)
+            A.rasyti(dl, zx + 5, ry + 4, tekstas, C(spalva))
+            zx = zx + tw + 16
+        end
+        if x.naujas then zyma("naujas", "zalia") end
+        if x.isejo then zyma("išėjo", "raudona") end
+    end
+    local vy = hy + (#S.zmones + 1) * eh
+    dl:AddLine(V2(x0 + 8, vy), V2(x0 + w - 8, vy), C("oranzine", 0.5), 1)
+    langeliai(vy, VISO_EILUTE, { visi = C("gintaras") }, titulinisSriftas)
+    y = y + lent + 6
+    A.rasyti(dl, x0 + 4, y, "Su unif. – val:min su darbo uniforma.  % – paketų pliusai.  Įspėj. – per laikotarpį (skliaustuose – dabar aktyvūs).", C("pilkas", 0.8))
+    y = y + 34
+
+    ---- darbuotojų kaita
+    if S.nauji then
+        y = y + A.antraste(dl, x0, y, w, "Darbuotojų kaita")
+        local eil = {}
+        local function prideti(pav, sar, spalva)
+            local zodziai = #sar > 0 and sar or { "nėra" }
+            local l = A.lauzyti(zodziai, ", ", w - 150)
+            for i, e in ipairs(l) do eil[#eil + 1] = { i == 1 and string.format("%s (%d):", pav, #sar) or "", e, spalva } end
+        end
+        prideti("Nauji", S.nauji, "zalia")
+        prideti("Išėjo", S.isejo, "raudona")
+        local auk = #eil * 22 + 18
+        dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + auk), C("korta"), 8)
+        dl:AddRect(V2(x0, y), V2(x0 + w, y + auk), C("oranzine", 0.18), 8)
+        for i, e in ipairs(eil) do
+            local ey = y + 9 + (i - 1) * 22
+            A.rasyti(dl, x0 + 14, ey, e[1], C(e[3]), titulinisSriftas)
+            A.rasyti(dl, x0 + 130, ey + 1, e[2], C("tekstas"))
+        end
+        y = y + auk + 22
+    end
+
+    ---- įspėjimai
+    y = y + A.antraste(dl, x0, y, w, "Įspėjimai per laikotarpį")
+    if #S.ispejimai == 0 then
+        local beDuomenu = true
+        for _, x in ipairs(S.zmones) do if x.aktyvus ~= nil then beDuomenu = false break end end
+        A.rasyti(dl, x0 + 4, y, beDuomenu and "Įspėjimai dar renkami." or "Per šį laikotarpį įspėjimų nebuvo.",
+            beDuomenu and C("pilkas") or C("zalia"), titulinisSriftas)
+        y = y + 34
+    else
+        local eh2 = 26
+        local auk = #S.ispejimai * eh2 + 10
+        dl:AddRectFilled(V2(x0, y), V2(x0 + w, y + auk), C("korta"), 8)
+        dl:AddRect(V2(x0, y), V2(x0 + w, y + auk), C("raudona", 0.25), 8)
+        local nickW = 0
+        for _, e in ipairs(S.ispejimai) do nickW = math.max(nickW, A.matuoti(e.nickas, titulinisSriftas)) end
+        for i, e in ipairs(S.ispejimai) do
+            local ey = y + 5 + (i - 1) * eh2
+            dl:AddRectFilled(V2(x0 + 6, ey + 4), V2(x0 + 9, ey + eh2 - 4), C("raudona"))
+            local laikasT = e.laikas:sub(6, 16)
+            A.rasyti(dl, x0 + 18, ey + 4, laikasT, C("pilkas"))
+            local lx = x0 + 18 + A.matuoti("00-00 00:00") + 16
+            A.rasyti(dl, lx, ey + 3, e.nickas, C("gintaras"), titulinisSriftas)
+            lx = lx + nickW + 16
+            dl:PushClipRect(V2(lx, ey), V2(x0 + w - 8, ey + eh2), true)
+            local pw = A.rasyti(dl, lx, ey + 4, e.priezastis, C("tekstas"))
+            if e.dave ~= "" then A.rasyti(dl, lx + pw + 8, ey + 4, "(" .. e.dave .. ")", C("pilkas")) end
+            dl:PopClipRect()
+        end
+        y = y + auk + 22
+    end
+
+    ---- poraštė
+    dl:AddRectFilledMultiColor(V2(x0, y), V2(x0 + w, y + 2), C("oranzine", 0), C("oranzine", 0.6), C("oranzine", 0.6), C("oranzine", 0))
+    local por = string.format("Sugeneruota %s  •  Prekeivių meniu v%s", os.date("%Y-%m-%d %H:%M"), tostring(thisScript().version))
+    local pw = A.matuoti(por)
+    A.rasyti(dl, x0 + w / 2 - pw / 2, y + 10, por, C("pilkas"))
+    y = y + 40
+    imgui.SetCursorScreenPos(V2(x0, y))
+    if imgui.Button("Kopijuoti tekstu##apz_kopt") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kopt") end
+    kopijavimas.uzuomina("apz_kopt")
+    imgui.SameLine()
+    if imgui.Button("Uždaryti##apz_uzd") then A.atidaryta[0] = false end
+    imgui.SameLine()
+    imgui.TextDisabled("Nuotraukai forumui – F8 (SA-MP ekrano nuotrauka).")
+    imgui.Dummy(V2(w, 6))
+end
+
+-- apžvalga tekstu (forumui / žinutei)
+function apzvalga.tekstu(S, nuoT, ikiT)
+    local A, V = apzvalga, S.visi
+    local t = {
+        string.format("Prekeivių savaitės apžvalga %s – %s", nuoT, ikiT), "",
+        string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d (+%d %%)",
+            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc),
+        string.format("Darbo pelnas: %s € | Įspėjimai: %d | Blogos kainos: %s | Nauji darbuotojai: %s | Išėjo: %s",
+            formatuotiSuma(V.dp), V.ispejimu, S.blogu and tostring(S.blogu) or "–",
+            S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"),
+    }
+    if #S.prekes > 0 then
+        t[#t + 1] = ""
+        t[#t + 1] = "Parduota:"
+        for _, e in ipairs(S.prekes) do
+            t[#t + 1] = string.format("%s: %s%s", e.pav, formatuotiSuma(e.kiekis), (e.vnt and e.vnt ~= "") and (" " .. e.vnt .. ".") or "")
+        end
+    end
+    t[#t + 1] = ""
+    t[#t + 1] = "Darbuotojai:"
+    for i, x in ipairs(S.zmones) do
+        t[#t + 1] = string.format("%d. %s – %d pard., %d iškv., %s su unif., %d paketų (+%d %%), D. p. %s €%s%s%s", i, x.nickas,
+            x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, x.proc, formatuotiSuma(x.dp),
+            x.blogu > 0 and (", blogų kainų: " .. x.blogu) or "", x.ispejimu > 0 and (", įspėjimų: " .. x.ispejimu) or "",
+            x.naujas and " (naujas)" or "")
+    end
+    if S.nauji then
+        t[#t + 1] = ""
+        t[#t + 1] = "Nauji: " .. (#S.nauji > 0 and table.concat(S.nauji, ", ") or "nėra")
+        t[#t + 1] = "Išėjo: " .. (#S.isejo > 0 and table.concat(S.isejo, ", ") or "nėra")
+    end
+    if #S.ispejimai > 0 then
+        t[#t + 1] = ""
+        t[#t + 1] = "Įspėjimai:"
+        for _, e in ipairs(S.ispejimai) do
+            t[#t + 1] = string.format("[%s] %s – %s%s", e.laikas, e.nickas, e.priezastis, e.dave ~= "" and (" (" .. e.dave .. ")") or "")
+        end
+    end
+    return table.concat(t, "\n")
+end
+
 TURINYS.pakeitimai = function()
     T("Pakeitimai", nil, true)
     TPilkas("Dabartinė versija: v" .. tostring(thisScript().version) .. ". Naujausi pakeitimai viršuje.")
@@ -4965,6 +6131,9 @@ imgui.OnInitialize(function()
         io.Fonts:Clear()
         io.Fonts:AddFontFromFileTTF(sriftas, KONST.SRIFTO_DYDIS, nil, KONST.LT_SIMBOLIAI)
         titulinisSriftas = io.Fonts:AddFontFromFileTTF(storas, KONST.SRIFTO_DYDIS + 3, nil, KONST.LT_SIMBOLIAI)
+        -- savaitės apžvalgai: dideli skaičiai ir antraštė
+        apzvalga.sriftai.didelis = io.Fonts:AddFontFromFileTTF(storas, KONST.SRIFTO_DYDIS + 11, nil, KONST.LT_SIMBOLIAI)
+        apzvalga.sriftai.antraste = io.Fonts:AddFontFromFileTTF(storas, KONST.SRIFTO_DYDIS + 19, nil, KONST.LT_SIMBOLIAI)
     end
     imgui.StyleColorsDark()
     juodaTema()
@@ -5085,6 +6254,9 @@ imgui.OnFrame(function() return ui.atidarytas[0] end, function()
     vaizdai.piesti()
 end)
 
+-- savaitės apžvalga: savas kadras, kad langas liktų ir uždarius pagrindinį meniu
+imgui.OnFrame(function() return apzvalga.atidaryta[0] end, function() apzvalga.piesti() end)
+
 ---------------------------------------------------------------- MAIN
 function main()
     if not isSampLoaded() or not isSampfuncsLoaded() then return end
@@ -5117,6 +6289,11 @@ function main()
             if be then misijos.rezultatai[k] = nil end
         end
         if perkelta then paketai.issaugoti() end
+    end
+    local apz = skaitytiJson(FAILAI.apzvalga)
+    if apz then
+        if type(apz.statistika) == "table" then apzvalga.statistika = apz.statistika end
+        if type(apz.ispejimai) == "table" then apzvalga.ispejimai = apz.ispejimai end
     end
     local dzi = skaitytiJson(FAILAI.dzinutes)
     if dzi then dzinutes.istorija = dzi end
@@ -5160,6 +6337,7 @@ function main()
         end
         derinimas.issaugoti()
         statusas.kava()
+        automatai.autoSkelbimas()
     end
 end
 

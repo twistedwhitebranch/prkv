@@ -1,5 +1,11 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.0 – Savaitės apžvalga
+- Nauja skiltis „Savaitės apžvalga“ (Prekeiviai): pasirinktas laikotarpis (numatyta – praėjusi savaitė Pr–Sk) ir mygtukas „Atidaryti apžvalgą“, kuris atidaro atskirą oranžinį langą – tinka nuotraukai į forumą. Langas lieka atidarytas ir uždarius pagrindinį meniu.
+- Apžvalgos lange: kortelės (iškvietimai, pardavimai, valandos su uniforma, paketai ir %, darbo pelnas, įspėjimai, blogos kainos, nauji darbuotojai), dienų dinamikos stulpeliai (pardavimai / iškvietimai / su uniforma / paketai / darbo pelnas / kiek žaidė) su vidurkio linija, parduotos prekės (ginklai ir narkotikai) ir lentelė „Pagal dienas“, savaitės lyderių trejetas, visų darbuotojų lentelė su „naujas“ / „išėjo“ žymomis, darbuotojų kaita ir įspėjimų sąrašas. „Kopijuoti tekstu“ – visa apžvalga tekstu.
+- Duomenys renkami automatiškai fone: /visidarbuotojai <data> kiekvienai dienai (ir dienai prieš laikotarpį – nauji ir išėję randami lyginant sąrašus), /statistika <data> kiekvienai dienai, /dstatistika paketams (bendri su Paketų skiltimi), /ispejimai <nickas> kiekvienam darbuotojui (skaičiuojami per laikotarpį duoti) ir /visipardavimai blogoms kainoms (serveris saugo 7 d.). Kas jau surinkta, neklausiama dar kartą.
+- Reklama: naujas „Auto skelbimas“ – reklama į /d pačiam kas nustatytą laiką (1–60 min). Laikas skaičiuojamas nuo paskutinės bet kokios reklamos (ir tos, kurios paprašė racijoje), kad nesidubliuotų; veikia ir uždarius meniu, o kol scriptas renka duomenis per langus – palaukia.
+
 ## 1.11.0 – Paketai
 - Nauja skiltis „Paketai“ (Prekeiviai): visų darbuotojų paketai pasirinktame laikotarpyje, nesvarbu, ar pildė dienos misijos anketą. Kiekvienai praėjusiai dienai /visidarbuotojai <data>, kiekvienam tą dieną žaidusiam – /dstatistika (nežaidusiems – 0 be užklausos). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Lentelė: nickas, paketų, %, paspaudus – kiekviena diena; „Kopijuoti“. Tikrinama automatiškai fone, nepavykę – dar 2 kartus kas 5 min.
 - Dienos misijos: paketai nebeskaičiuojami (jie – Paketų skiltyje), nepildžiusieji nebe rodomi; % stulpelis – tik +1 už įvykdytą misiją. Abi skiltys naudoja tuos pačius /dstatistika ir /visidarbuotojai rezultatus, tad tas pats neklausiama dukart.

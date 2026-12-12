@@ -12,7 +12,7 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   1.5.0 -> `versijos/prekeiviai150.lua`. `versijos.json` įraše `pastaba` – trumpas pavadinimas.
 - `prekeiviai_pakeitimai.md` – pakeitimų istorija (`## 1.5.0 – Pavadinimas`, naujausia viršuje).
 - Vartotojo duomenys žaidime: `moonloader\config\prekeiviai\` (`nustatymai.json`, `pliusai.json`, `rlogas.json`,
-  `dzinutes.json` – žinučių versijos). Aplankas sukuriamas paleidus scriptą (be jo neveikia atnaujinimai).
+  `dzinutes.json` – žinučių versijos, `misijos.json`, `paketai.json`, `apzvalga.json` – /statistika ir /ispejimai). Aplankas sukuriamas paleidus scriptą (be jo neveikia atnaujinimai).
 
 ## Versijos
 
@@ -28,7 +28,9 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
 - Direktorius: **/dzinute**, **/dzinute2** (scriptas pats pereina serverio langus: Keisti -> sąrašas -> Redaguoti ->
   įvedimas; `/dzinute2` dar rango pasirinkimas), **/rlogas** (kiekvienai dienai `/rlogas <data>`, verčia puslapius;
   paskutinis puslapis – mygtukas „Atgal“ vietoj „Toliau“), **Reklama** ir **Respawn** (`automatai` modulis:
-  racijoje parašius raktinį žodį – komanda, cooldown 1–15 min, per cooldown atsakymas į `/r` ne dažniau nei kas 20 s).
+  racijoje parašius raktinį žodį – komanda, cooldown 1–15 min, per cooldown atsakymas į `/r` ne dažniau nei kas 20 s;
+  Reklamoje dar „Auto skelbimas“ – `automatai.autoSkelbimas()` iš main ciklo kas `reklamaAutoMin` min nuo
+  `reklamaPaskutine`, palaukia kol `uzimtas`).
 - **Dienos misijos** (Prekeiviai): anketos iš sarg.lt temos (`<article>` -> įrašo tekstas; svečio puslapyje
   `commentContent` nėra, todėl ieškoma keliais būdais; citatos `<blockquote>` išmetamos; atsakymai „Patvirtinta“
   cituoja anketą per `data-ipsquote-contentcommentid` arba autorių + laiką), tada `/dstatistika <nickas> <MMMM-MM-DD>`
@@ -38,6 +40,13 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
 - **Paketai** (Prekeiviai): visų darbuotojų paketai – `/visidarbuotojai <data>` (`misijos.darbuotojai`, bendras
   podėlis), tada kiekvienam žaidusiam `/dstatistika` (`misijos.uzklausti`, kuris paketus įrašo ir į
   `paketai.rezultatai`). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Pliusuose – stulpeliai „+ paketai“ ir „+ misijos“.
+- **Savaitės apžvalga** (Prekeiviai): `apzvalga` modulis. Renka fone (`apzvalga.automatiskai`, iki 3 kartų kas 5 min):
+  `/visipardavimai` (blogos kainos, `pardavimai.atnaujinti(true)`), `/visidarbuotojai` kiekvienai dienai ir dienai
+  prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo pelnas), `/statistika <data>` („Statistika“
+  langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/ispejimai <nickas>` („įspėtas direktoriaus N kartus“,
+  po „Paskutiniai darbo įspėjimai:“ – `[laikas] priežastis (nuo dir.|nuo pav.)`). Atskiras langas `apzvalga.piesti()`
+  savo `imgui.OnFrame` (veikia ir uždarius meniu), piešiamas DrawList'u oranžine spalva; šriftai
+  `apzvalga.sriftai.didelis/antraste` kuriami `OnInitialize`.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 
