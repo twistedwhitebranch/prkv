@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.5 – Už ką pliusai
+- Savaitės apžvalga: po darbuotojų lentele parašyta, už ką skaičiuojami pliusai (kas 2 iškv., kas 3 pard., kas 100 min. su uniforma, kas 5 paketai, dienos misija) ir iš ko susidarė suma: už darbą, už paketus, už dienos misijas.
+
 ## 1.13.4 – Vėl priimti – nauji
 - Savaitės apžvalga: „naujas“ dabar pažymimas ir tam, kuris buvo išmestas ir per laikotarpį vėl priimtas (pvz. dingo iš darbuotojų sąrašo 12-04, vėl atsirado 12-05). Tokiems /dirbau siunčiamas ir „naujas“ su data rodomas tik tada, kai /dirbau patvirtina įsidarbinimą per laikotarpį. Senai apžvalgai – paspausk „Analizuoti“, kad atsiųstų trūkstamus /dirbau.
 

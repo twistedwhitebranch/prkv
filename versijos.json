@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.5",
+   "failas": "versijos/prekeiviai1135.lua",
+   "pastaba": "Už ką pliusai"
+  },
+  {
    "versija": "1.13.4",
    "failas": "versijos/prekeiviai1134.lua",
    "pastaba": "Vėl priimti – nauji"

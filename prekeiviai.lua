@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.4")
+script_version("1.13.5")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3236,6 +3236,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.5", pavadinimas = "Už ką pliusai", pakeitimai = {
+        "Savaitės apžvalga: po darbuotojų lentele parašyta, už ką skaičiuojami pliusai (kas 2 iškv., kas 3 pard., kas 100 min. su uniforma, kas 5 paketai, dienos misija) ir iš ko susidarė suma: už darbą, už paketus, už dienos misijas.",
+    } },
     { versija = "1.13.4", pavadinimas = "Vėl priimti – nauji", pakeitimai = {
         "Savaitės apžvalga: „naujas“ dabar pažymimas ir tam, kuris buvo išmestas ir per laikotarpį vėl priimtas (pvz. dingo iš darbuotojų sąrašo 12-04, vėl atsirado 12-05). Tokiems /dirbau siunčiamas ir „naujas“ su data rodomas tik tada, kai /dirbau patvirtina įsidarbinimą per laikotarpį. Senai apžvalgai – paspausk „Analizuoti“, kad atsiųstų trūkstamus /dirbau.",
     } },
@@ -5803,7 +5806,23 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         y = y + A.lentele(dl, x0, y, w,
             { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." },
               { "Paketai" }, { "Pliusai" }, { "D. p." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  Pliusai – kaip Pliusų skiltyje.  D. p. – darbo pelnas.", C("pilkas"))
+        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  D. p. – darbo pelnas.", C("pilkas"))
+        y = y + 21
+        -- už ką pliusai (taisyklės - kaip Pliusų skiltyje) ir iš ko susidarė suma
+        local P = pliusai
+        local taisykles = {
+            "Pliusai: kas " .. P.ISKV .. " iškv. – 1",
+            "kas " .. P.PARD .. " pard. – 1",
+            string.format("kas %d min. su unif. – 1 (tą dieną %d iškv. arba %d pard.)", P.MIN, P.ISKV, P.PARD),
+            string.format("kas %d paketai – 1 (iki %d per dieną)", misijos.PAKETAI, misijos.MAX_PROC),
+            string.format("įvykdyta dienos misija – %d", misijos.MISIJA_PROC),
+        }
+        for _, e in ipairs(A.lauzyti(taisykles, ", ", w - 4)) do
+            A.rasyti(dl, x0, y, e, C("pilkas"))
+            y = y + 21
+        end
+        A.rasyti(dl, x0, y, string.format("Iš viso %d pliusų: už darbą %d, už paketus %d, už dienos misijas %d.",
+            V.pliusai, V.darbo, V.proc, V.misijos), C("pilkas"))
         y = y + 26
         if psl > 1 then
             imgui.SetCursorScreenPos(V2(x0, y))
