@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.2")
+script_version("1.13.3")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2962,9 +2962,17 @@ function apzvalga.suvestine(nuoT, ikiT)
         table.sort(S.nauji, rik)
         table.sort(S.isejo, rik)
     end
-    for _, x in ipairs(S.zmones) do
-        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc", "darbo", "misijos", "pliusai" }) do S.visi[f] = S.visi[f] + x[f] end
+    -- sumos: kiekvienas laukas atskirai (be S.visi[f] = S.visi[f] + x[f] - žaidime, LuaJIT, ta forma davė
+    -- vieno darbuotojo skaičius vietoj sumos)
+    local iskv, pard, uniforma, viso, dp, pak, proc, darbo, msj, pl = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    for i = 1, #S.zmones do
+        local x = S.zmones[i]
+        iskv, pard, uniforma, viso = iskv + x.iskv, pard + x.pard, uniforma + x.uniforma, viso + x.viso
+        dp, pak, proc = dp + x.dp, pak + x.paketai, proc + x.proc
+        darbo, msj, pl = darbo + x.darbo, msj + x.misijos, pl + x.pliusai
     end
+    S.visi = { iskv = iskv, pard = pard, uniforma = uniforma, viso = viso, dp = dp, paketai = pak, proc = proc,
+        darbo = darbo, misijos = msj, pliusai = pl }
     -- reitingas: pliusai, tada pardavimai + iškvietimai, tada minutės su uniforma
     table.sort(S.zmones, function(a, b)
         if a.pliusai ~= b.pliusai then return a.pliusai > b.pliusai end
@@ -2977,6 +2985,9 @@ function apzvalga.suvestine(nuoT, ikiT)
     for _, x in ipairs(S.zmones) do if x.dienu > 0 then S.aktyviu = S.aktyviu + 1 end end
     return S
 end
+
+-- suvestinė skaičiuojama be JIT (žr. sumas aukščiau): kviečiama kas 0,5 s, tai greičio nereikia
+if jit and jit.off then jit.off(apzvalga.suvestine, true) end
 
 -- Dev režimui
 function apzvalga.atsitiktiniai(dienos, pries)
@@ -3211,6 +3222,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.3", pavadinimas = "Teisingos sumos", pakeitimai = {
+        "Savaitės apžvalga: pataisyta „Iš viso“ – žaidime vietoj visų darbuotojų sumos kartais rodė vieno darbuotojo pardavimus, minutes, paketus, pliusus ir darbo pelną (tas pats ir viršutiniuose langeliuose). Sumos skaičiuojamos iš naujo, kitaip.",
+    } },
     { versija = "1.13.2", pavadinimas = "Minutės su uniforma", pakeitimai = {
         "Savaitės apžvalga: laikas su darbo uniforma rodomas minutėmis (pvz. „6.914 min.“), ne valandomis – lentelėse (stulpelis „Min. su unif.“), langelyje, savaitės darbuotojo kortelėje ir tekste.",
     } },

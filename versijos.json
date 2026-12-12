@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.3",
+   "failas": "versijos/prekeiviai1133.lua",
+   "pastaba": "Teisingos sumos"
+  },
+  {
    "versija": "1.13.2",
    "failas": "versijos/prekeiviai1132.lua",
    "pastaba": "Minutės su uniforma"

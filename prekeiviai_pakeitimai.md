@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.3 – Teisingos sumos
+- Savaitės apžvalga: pataisyta „Iš viso“ – žaidime vietoj visų darbuotojų sumos kartais rodė vieno darbuotojo pardavimus, minutes, paketus, pliusus ir darbo pelną (tas pats ir viršutiniuose langeliuose). Sumos skaičiuojamos iš naujo, kitaip.
+
 ## 1.13.2 – Minutės su uniforma
 - Savaitės apžvalga: laikas su darbo uniforma rodomas minutėmis (pvz. „6.914 min.“), ne valandomis – lentelėse (stulpelis „Min. su unif.“), langelyje, savaitės darbuotojo kortelėje ir tekste.
 
