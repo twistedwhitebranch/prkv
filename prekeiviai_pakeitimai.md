@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.2 – Minutės su uniforma
+- Savaitės apžvalga: laikas su darbo uniforma rodomas minutėmis (pvz. „6.914 min.“), ne valandomis – lentelėse (stulpelis „Min. su unif.“), langelyje, savaitės darbuotojo kortelėje ir tekste.
+
 ## 1.13.1 – Nepermatomas apžvalgos langas
 - Savaitės apžvalgos langas visiškai nepermatomas (anksčiau fonas buvo 2 % permatomas).
 

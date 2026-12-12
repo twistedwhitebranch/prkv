@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.1")
+script_version("1.13.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -3211,6 +3211,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.2", pavadinimas = "Minutės su uniforma", pakeitimai = {
+        "Savaitės apžvalga: laikas su darbo uniforma rodomas minutėmis (pvz. „6.914 min.“), ne valandomis – lentelėse (stulpelis „Min. su unif.“), langelyje, savaitės darbuotojo kortelėje ir tekste.",
+    } },
     { versija = "1.13.1", pavadinimas = "Nepermatomas apžvalgos langas", pakeitimai = {
         "Savaitės apžvalgos langas visiškai nepermatomas (anksčiau fonas buvo 2 % permatomas).",
     } },
@@ -5455,12 +5458,10 @@ function apzvalga.v4(vardas, alfa)
 end
 function apzvalga.c(vardas, alfa) return imgui.ColorConvertFloat4ToU32(apzvalga.v4(vardas, alfa)) end
 
-function apzvalga.trukme(min)
-    min = math.floor(min or 0)
-    if min < 60 then return min .. " min." end
-    return string.format("%d val. %02d min.", math.floor(min / 60), min % 60)
-end
-function apzvalga.valmin(min) return string.format("%d:%02d", math.floor(min / 60), min % 60) end
+-- laikas su uniforma - minutėmis (savininko noras), pvz. "6.914 min."
+function apzvalga.trukme(min) return formatuotiSuma(math.floor(min or 0)) .. " min." end
+-- lentelėse - tik skaičius minutėmis
+function apzvalga.valmin(min) return formatuotiSuma(math.floor(min or 0)) end
 
 local function V2(x, y) return imgui.ImVec2(x, y) end
 
@@ -5689,7 +5690,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
                 A.valmin(dd.uniforma), tostring(dd.paketai), tostring(dd.pliusai), formatuotiSuma(dd.dp), spalvos = { [7] = C("zalia") } }
         end
         y = y + A.lentele(dl, x0, y, w,
-            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." }, { "Paketai" }, { "Pliusai" }, { "D. p." } },
+            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." }, { "Paketai" }, { "Pliusai" }, { "D. p." } },
             eil, n > 0 and { "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma), tostring(V.paketai), tostring(V.pliusai),
                 formatuotiSuma(V.dp) } or nil) + 20
 
@@ -5769,9 +5770,9 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         local suma = psl == A.darbPuslapis and { "", "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma),
             tostring(V.paketai), tostring(V.pliusai), formatuotiSuma(V.dp) } or nil
         y = y + A.lentele(dl, x0, y, w,
-            { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." },
+            { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Min. su unif." },
               { "Paketai" }, { "Pliusai" }, { "D. p." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Su unif. – val:min.  Pliusai – kaip Pliusų skiltyje (iškv., pard., minutės, paketai, dienos misijos).  D. p. – darbo pelnas.", C("pilkas"))
+        A.rasyti(dl, x0, y, "Min. su unif. – minutės su darbo uniforma.  Pliusai – kaip Pliusų skiltyje.  D. p. – darbo pelnas.", C("pilkas"))
         y = y + 26
         if psl > 1 then
             imgui.SetCursorScreenPos(V2(x0, y))
