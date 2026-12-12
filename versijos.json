@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.1",
+   "failas": "versijos/prekeiviai1121.lua",
+   "pastaba": "Paprastesnė apžvalga"
+  },
+  {
    "versija": "1.12.0",
    "failas": "versijos/prekeiviai1120.lua",
    "pastaba": "Savaitės apžvalga"

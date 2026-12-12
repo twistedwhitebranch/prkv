@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.1 – Paprastesnė apžvalga
+- Savaitės apžvalga: paprastesnis langas – plokščios tamsios spalvos, oranžinė tik akcentams, be grafikų, medalių ir šilumos žemėlapio. Antraštė – „Prekeiviai“.
+- Apžvalga padalinta į 3 puslapius – „Suvestinė“ (skaičiai, lentelė pagal dienas, kas parduota), „Darbuotojai“ (visa lentelė, nauji ir išėję) ir „Įspėjimai“ (įspėjimai per laikotarpį, blogos kainos pagal pardavėją). Langas prisitaiko prie turinio, tad kiekvienas puslapis telpa į vieną F8 nuotrauką; daugiau nei 30 darbuotojų – lentelė puslapiais.
+
 ## 1.12.0 – Savaitės apžvalga
 - Nauja skiltis „Savaitės apžvalga“ (Prekeiviai): pasirinktas laikotarpis (numatyta – praėjusi savaitė Pr–Sk) ir mygtukas „Atidaryti apžvalgą“, kuris atidaro atskirą oranžinį langą – tinka nuotraukai į forumą. Langas lieka atidarytas ir uždarius pagrindinį meniu.
 - Apžvalgos lange: kortelės (iškvietimai, pardavimai, valandos su uniforma, paketai ir %, darbo pelnas, įspėjimai, blogos kainos, nauji darbuotojai), dienų dinamikos stulpeliai (pardavimai / iškvietimai / su uniforma / paketai / darbo pelnas / kiek žaidė) su vidurkio linija, parduotos prekės (ginklai ir narkotikai) ir lentelė „Pagal dienas“, savaitės lyderių trejetas, visų darbuotojų lentelė su „naujas“ / „išėjo“ žymomis, darbuotojų kaita ir įspėjimų sąrašas. „Kopijuoti tekstu“ – visa apžvalga tekstu.

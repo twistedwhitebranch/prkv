@@ -45,8 +45,10 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo pelnas), `/statistika <data>` („Statistika“
   langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/ispejimai <nickas>` („įspėtas direktoriaus N kartus“,
   po „Paskutiniai darbo įspėjimai:“ – `[laikas] priežastis (nuo dir.|nuo pav.)`). Atskiras langas `apzvalga.piesti()`
-  savo `imgui.OnFrame` (veikia ir uždarius meniu), piešiamas DrawList'u oranžine spalva; šriftai
-  `apzvalga.sriftai.didelis/antraste` kuriami `OnInitialize`.
+  savo `imgui.OnFrame` (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias,
+  oranžinė tik akcentams (savininko noras – ne „žiaurus“ dizainas). 3 puslapiai (Suvestinė / Darbuotojai / Įspėjimai),
+  kiekvienas turi tilpti į vieną F8 nuotrauką; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“.
+  Šriftai `apzvalga.sriftai.didelis/antraste` kuriami `OnInitialize`.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
 
