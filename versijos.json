@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.6",
+   "failas": "versijos/prekeiviai1126.lua",
+   "pastaba": "Pliusai apžvalgoje"
+  },
+  {
    "versija": "1.12.5",
    "failas": "versijos/prekeiviai1125.lua",
    "pastaba": "Apžvalga viename lange"

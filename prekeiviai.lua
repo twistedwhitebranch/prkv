@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.5")
+script_version("1.12.6")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2748,21 +2748,24 @@ end
 -- visa suvestinė iš sukauptų duomenų (piešimui)
 function apzvalga.suvestine(nuoT, ikiT)
     local S = { dienos = misijos.dienos(nuoT, ikiT), zmones = {}, dienuDuomenys = {}, prekes = {},
-        visi = { iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0 },
+        visi = { iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, darbo = 0, misijos = 0, pliusai = 0 },
         trukstaSarasu = 0, trukstaStatistikos = 0, nauji = nil, isejo = nil }
     local pagal = {}
+    -- pliusai kaip Pliusų skiltyje: kas 2 iškv., kas 3 pard., kas 100 min su uniforma (tą dieną surinkus 2 iškv. arba
+    -- 3 pard.) + paketų procentai + įvykdytos dienos misijos (iš Dienos misijų skilties)
+    local msZ = misijos.procentuZemelapis()
     local function zmogus(k, nickas)
         local x = pagal[k]
         if not x then
             x = { nickas = nickas, iskv = 0, pard = 0, uniforma = 0, viso = 0, dp = 0, paketai = 0, proc = 0, dienu = 0,
-                netikrinta = 0 }
+                darbo = 0, misijos = 0, pliusai = 0, netikrinta = 0 }
             pagal[k] = x
             S.zmones[#S.zmones + 1] = x
         end
         return x
     end
     for _, data in ipairs(S.dienos) do
-        local dd = { data = data, iskv = 0, pard = 0, uniforma = 0, dp = 0, paketai = 0, zmoniu = 0 }
+        local dd = { data = data, iskv = 0, pard = 0, uniforma = 0, dp = 0, paketai = 0, zmoniu = 0, pliusai = 0 }
         S.dienuDuomenys[#S.dienuDuomenys + 1] = dd
         local z = misijos.darbuotojai[data]
         if not z then S.trukstaSarasu = S.trukstaSarasu + 1 end
@@ -2771,13 +2774,21 @@ function apzvalga.suvestine(nuoT, ikiT)
             x.iskv, x.pard = x.iskv + (dv.iskv or 0), x.pard + (dv.pard or 0)
             x.uniforma, x.viso, x.dp = x.uniforma + (dv.uniforma or 0), x.viso + (dv.viso or 0), x.dp + (dv.dp or 0)
             if (dv.viso or 0) > 0 then x.dienu = x.dienu + 1 dd.zmoniu = dd.zmoniu + 1 end
+            local pi, pp, pm = pliusai.dienos({ iskv = dv.iskv or 0, pard = dv.pard or 0, uniforma = dv.uniforma or 0 })
+            local pl = pi + pp + pm
+            x.darbo = x.darbo + pl
             local p = paketai.rezultatai[k .. "|" .. data]
             if p and not p.klaida then
-                x.paketai, x.proc = x.paketai + (p.paketai or 0), x.proc + misijos.procentai(p.paketai)
+                local pr = misijos.procentai(p.paketai)
+                x.paketai, x.proc = x.paketai + (p.paketai or 0), x.proc + pr
                 dd.paketai = dd.paketai + (p.paketai or 0)
+                pl = pl + pr
             else
                 x.netikrinta = x.netikrinta + 1
             end
+            local ms = msZ[k .. "|" .. data] or 0
+            x.misijos, pl = x.misijos + ms, pl + ms
+            x.pliusai, dd.pliusai = x.pliusai + pl, dd.pliusai + pl
             dd.iskv, dd.pard, dd.uniforma, dd.dp = dd.iskv + (dv.iskv or 0), dd.pard + (dv.pard or 0), dd.uniforma + (dv.uniforma or 0), dd.dp + (dv.dp or 0)
         end
         -- /statistika
@@ -2808,10 +2819,11 @@ function apzvalga.suvestine(nuoT, ikiT)
         table.sort(S.isejo, function(a, b) return a:lower() < b:lower() end)
     end
     for _, x in ipairs(S.zmones) do
-        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc" }) do S.visi[f] = S.visi[f] + x[f] end
+        for _, f in ipairs({ "iskv", "pard", "uniforma", "viso", "dp", "paketai", "proc", "darbo", "misijos", "pliusai" }) do S.visi[f] = S.visi[f] + x[f] end
     end
-    -- reitingas: pardavimai + iškvietimai, tada minutės su uniforma
+    -- reitingas: pliusai, tada pardavimai + iškvietimai, tada minutės su uniforma
     table.sort(S.zmones, function(a, b)
+        if a.pliusai ~= b.pliusai then return a.pliusai > b.pliusai end
         local sa, sb = a.pard + a.iskv, b.pard + b.iskv
         if sa ~= sb then return sa > sb end
         if a.uniforma ~= b.uniforma then return a.uniforma > b.uniforma end
@@ -3047,6 +3059,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.6", pavadinimas = "Pliusai apžvalgoje", pakeitimai = {
+        "Savaitės apžvalga: stulpelis „%“ rodė tik paketų procentus. Dabar vietoj jo – „Pliusai“, skaičiuojami kaip Pliusų skiltyje: kas 2 iškvietimai, kas 3 pardavimai, kas 100 min su uniforma (tą dieną surinkus 2 iškv. arba 3 pard.), plius paketų procentai ir įvykdytos dienos misijos. Pliusai rodomi ir lentelėje pagal dienas, langelyje „Pliusai“ ir tekste; darbuotojai surikiuoti pagal pliusus.",
+        "Suvestinėje 8 langeliai: pridėti „Pliusai“ ir „Žaidė“ (kiek iš visų darbuotojų žaidė).",
+    } },
     { versija = "1.12.5", pavadinimas = "Apžvalga viename lange", pakeitimai = {
         "Savaitės apžvalga: kai ekranas platus (1080p – nuo ~1790 px), suvestinė ir darbuotojų lentelė rodomos šalia vienas kito viename lange – visa apžvalga telpa į vieną F8 nuotrauką. Mažesniame ekrane – kaip anksčiau, dviem puslapiais. Lentelė puslapiais – tik kai darbuotojų daugiau nei 26.",
     } },
@@ -5229,8 +5245,8 @@ TURINYS.apzvalga = function()
         local V = S.visi
         imgui.Separator()
         T(string.format("%s – %s:", nuoT, ikiT))
-        TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d (+%d %%)",
-            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc))
+        TPilkas(string.format("Iškvietimai: %d   Pardavimai: %d   Su uniforma: %s   Paketai: %d   Pliusai: %d",
+            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.pliusai))
         TPilkas(string.format("Darbo pelnas: %s €   Nauji: %s   Išėjo: %s",
             formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"))
         if imgui.SmallButton("Kopijuoti tekstu##apz_kop") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kop") end
@@ -5468,20 +5484,22 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
 
     if A.puslapis > #A.PUSLAPIAI then A.puslapis = 1 end
     local function suvestine(x0, y, w)
-        ---- skaičiai (3 x 2)
+        ---- skaičiai (4 x 2)
         local tarpas, ch = 8, 58
-        local cw = (w - 2 * tarpas) / 3
+        local cw = (w - 3 * tarpas) / 4
         local laukeliai = {
             { "Iškvietimai", formatuotiSuma(V.iskv) },
             { "Pardavimai", formatuotiSuma(V.pard) },
             { "Su uniforma", A.trukme(V.uniforma) },
-            { "Paketai", string.format("%s (+%d %%)", formatuotiSuma(V.paketai), V.proc) },
+            { "Paketai", formatuotiSuma(V.paketai) },
+            { "Pliusai", formatuotiSuma(V.pliusai), "zalia" },
             { "Darbo pelnas", formatuotiSuma(V.dp) .. " €" },
+            { "Žaidė", string.format("%d iš %d", S.aktyviu or 0, #S.zmones) },
             { "Nauji / išėjo", S.nauji and string.format("%d / %d", #S.nauji, #S.isejo) or "–" },
         }
         for i, l in ipairs(laukeliai) do
-            local lx = x0 + ((i - 1) % 3) * (cw + tarpas)
-            local ly = y + math.floor((i - 1) / 3) * (ch + tarpas)
+            local lx = x0 + ((i - 1) % 4) * (cw + tarpas)
+            local ly = y + math.floor((i - 1) / 4) * (ch + tarpas)
             dl:AddRectFilled(V2(lx, ly), V2(lx + cw, ly + ch), C("korta"), 4)
             A.rasyti(dl, lx + 12, ly + 7, l[1], C("pilkas"))
             local sriftas = A.sriftai.didelis
@@ -5496,11 +5514,12 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         for _, dd in ipairs(S.dienuDuomenys) do
             local sd = A.TRUMPOS_DIENOS[misijos.savaitesDiena(dd.data) or 0]
             eil[#eil + 1] = { dd.data:sub(6) .. " " .. sd, tostring(dd.zmoniu), tostring(dd.iskv), tostring(dd.pard),
-                A.valmin(dd.uniforma), tostring(dd.paketai), formatuotiSuma(dd.dp) }
+                A.valmin(dd.uniforma), tostring(dd.paketai), tostring(dd.pliusai), formatuotiSuma(dd.dp), spalvos = { [7] = C("zalia") } }
         end
         y = y + A.lentele(dl, x0, y, w,
-            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." }, { "Paketai" }, { "D. p." } },
-            eil, n > 0 and { "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma), tostring(V.paketai), formatuotiSuma(V.dp) } or nil) + 20
+            { { "Diena", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." }, { "Paketai" }, { "Pliusai" }, { "D. p." } },
+            eil, n > 0 and { "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma), tostring(V.paketai), tostring(V.pliusai),
+                formatuotiSuma(V.dp) } or nil) + 20
 
         ---- parduota (/statistika)
         y = y + A.antraste(dl, x0, y, w, "Parduota" .. (S.trukstaStatistikos > 0 and string.format(" (trūksta %d d.)", S.trukstaStatistikos) or ""))
@@ -5544,21 +5563,21 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         for i = nuo, iki do
             local x = S.zmones[i]
             local r = { tostring(i), x.nickas, x.dienu .. " d.", tostring(x.iskv), tostring(x.pard), A.valmin(x.uniforma),
-                tostring(x.paketai), x.proc > 0 and ("+" .. x.proc) or "0", formatuotiSuma(x.dp) }
+                tostring(x.paketai), tostring(x.pliusai), formatuotiSuma(x.dp) }
             r.pilka = x.dienu == 0
             r.spalvos = { [1] = C("pilkas") }
-            if x.proc > 0 then r.spalvos[8] = C("zalia") end
+            if x.pliusai > 0 then r.spalvos[8] = C("zalia") end
             r.zymos = {}
             if x.naujas then r.zymos[#r.zymos + 1] = { "naujas", "zalia" } end
             if x.isejo then r.zymos[#r.zymos + 1] = { "išėjo", "raudona" } end
             eil[#eil + 1] = r
         end
         local suma = psl == A.darbPuslapis and { "", "Iš viso", "", tostring(V.iskv), tostring(V.pard), A.valmin(V.uniforma),
-            tostring(V.paketai), "+" .. V.proc, formatuotiSuma(V.dp) } or nil
+            tostring(V.paketai), tostring(V.pliusai), formatuotiSuma(V.dp) } or nil
         y = y + A.lentele(dl, x0, y, w,
             { { "#" }, { "Darbuotojas", kaire = true, lankstus = true }, { "Žaidė" }, { "Iškv." }, { "Pard." }, { "Su unif." },
-              { "Paketai" }, { "%" }, { "D. p." } }, eil, suma) + 6
-        A.rasyti(dl, x0, y, "Su unif. – val:min.  % – paketų pliusai.  D. p. – darbo pelnas.", C("pilkas"))
+              { "Paketai" }, { "Pliusai" }, { "D. p." } }, eil, suma) + 6
+        A.rasyti(dl, x0, y, "Su unif. – val:min.  Pliusai – kaip Pliusų skiltyje (iškv., pard., minutės, paketai, dienos misijos).  D. p. – darbo pelnas.", C("pilkas"))
         y = y + 26
         if psl > 1 then
             imgui.SetCursorScreenPos(V2(x0, y))
@@ -5632,8 +5651,8 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     local A, V = apzvalga, S.visi
     local t = {
         string.format("Prekeivių savaitės apžvalga %s – %s", nuoT, ikiT), "",
-        string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d (+%d %%)",
-            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.proc),
+        string.format("Iškvietimai: %d | Pardavimai: %d | Su uniforma: %s | Paketai: %d | Pliusai: %d",
+            V.iskv, V.pard, A.trukme(V.uniforma), V.paketai, V.pliusai),
         string.format("Darbo pelnas: %s € | Nauji darbuotojai: %s | Išėjo: %s",
             formatuotiSuma(V.dp), S.nauji and tostring(#S.nauji) or "–", S.isejo and tostring(#S.isejo) or "–"),
     }
@@ -5647,8 +5666,8 @@ function apzvalga.tekstu(S, nuoT, ikiT)
     t[#t + 1] = ""
     t[#t + 1] = "Darbuotojai:"
     for i, x in ipairs(S.zmones) do
-        t[#t + 1] = string.format("%d. %s – %d pard., %d iškv., %s su unif., %d paketų (+%d %%), D. p. %s €%s", i, x.nickas,
-            x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, x.proc, formatuotiSuma(x.dp), x.naujas and " (naujas)" or "")
+        t[#t + 1] = string.format("%d. %s – %d pliusų (%d pard., %d iškv., %s su unif., %d paketų), D. p. %s €%s", i, x.nickas,
+            x.pliusai, x.pard, x.iskv, A.trukme(x.uniforma), x.paketai, formatuotiSuma(x.dp), x.naujas and " (naujas)" or "")
     end
     if S.nauji then
         t[#t + 1] = ""

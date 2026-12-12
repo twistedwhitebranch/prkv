@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.6 – Pliusai apžvalgoje
+- Savaitės apžvalga: stulpelis „%“ rodė tik paketų procentus. Dabar vietoj jo – „Pliusai“, skaičiuojami kaip Pliusų skiltyje: kas 2 iškvietimai, kas 3 pardavimai, kas 100 min su uniforma (tą dieną surinkus 2 iškv. arba 3 pard.), plius paketų procentai ir įvykdytos dienos misijos. Pliusai rodomi ir lentelėje pagal dienas, langelyje „Pliusai“ ir tekste; darbuotojai surikiuoti pagal pliusus.
+- Suvestinėje 8 langeliai: pridėti „Pliusai“ ir „Žaidė“ (kiek iš visų darbuotojų žaidė).
+
 ## 1.12.5 – Apžvalga viename lange
 - Savaitės apžvalga: kai ekranas platus (1080p – nuo ~1790 px), suvestinė ir darbuotojų lentelė rodomos šalia vienas kito viename lange – visa apžvalga telpa į vieną F8 nuotrauką. Mažesniame ekrane – kaip anksčiau, dviem puslapiais. Lentelė puslapiais – tik kai darbuotojų daugiau nei 26.
 
