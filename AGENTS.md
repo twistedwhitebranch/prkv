@@ -43,7 +43,9 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
 - **Savaitės apžvalga** (Prekeiviai): `apzvalga` modulis. Renka fone **tik paspaudus „Analizuoti“** (`apzvalga.rinkti`;
   savininkas nenori, kad pradėtų pats), „Analizuoti iš naujo“ – `apzvalga.isNaujo` išmeta laikotarpio duomenis ir renka viską:
   `/visidarbuotojai` kiekvienai dienai ir dienai prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo
-  pelnas; pliusai – `pliusai.dienos` + paketų % + `misijos.procentuZemelapis`, kaip Pliusų skiltyje), `/statistika <data>` („Statistika“ langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje. Įspėjimų ir
+  pelnas; pliusai – `pliusai.dienos` + paketų % + `misijos.procentuZemelapis`, kaip Pliusų skiltyje), `/statistika <data>` („Statistika“ langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/dirbau <nickas>` tik naujiems / išėjusiems pagal sąrašus (`apzvalga.kaita`):
+  „Įsidarbinta|Paliktas darbas|Išmestas iš darbo YYYY-MM-DD HH:MM:SS „Prekeivis" dir: X“, naujausi viršuje; prie žymų pilka
+  data (tik data). Įspėjimų ir
   blogų kainų apžvalgoje savininkas nenori (išimta 1.12.4). Atskiras langas `apzvalga.piesti()` savo `imgui.OnFrame`
   (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias, oranžinė tik akcentams
   (savininko noras – ne „žiaurus“ dizainas). 2 puslapiai (Suvestinė / Darbuotojai): savininko 1080p ekrane –

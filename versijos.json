@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.7",
+   "failas": "versijos/prekeiviai1127.lua",
+   "pastaba": "Įsidarbinimo datos"
+  },
+  {
    "versija": "1.12.6",
    "failas": "versijos/prekeiviai1126.lua",
    "pastaba": "Pliusai apžvalgoje"

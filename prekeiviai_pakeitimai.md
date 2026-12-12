@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.7 – Įsidarbinimo datos
+- Savaitės apžvalga: prie „naujas“ pilkai rašoma, kada įsidarbino (tik data), prie „išėjo“ – kada išėjo. Data imama iš /dirbau <nickas> – jis siunčiamas tik tiems, kurie pagal darbuotojų sąrašus atrodo nauji ar išėję.
+- „Išėjo“ dabar tikrinamas per /dirbau: rodomas tik tada, kai paskutinis prekeivio darbo įrašas – palikimas ar išmetimas per laikotarpį. Jei /dirbau rodo, kad žmogus įsidarbino dar prieš laikotarpį, „naujas“ nerodomas. Kol /dirbau dar nepatikrintas – rodoma pagal sąrašus, be datos.
+
 ## 1.12.6 – Pliusai apžvalgoje
 - Savaitės apžvalga: stulpelis „%“ rodė tik paketų procentus. Dabar vietoj jo – „Pliusai“, skaičiuojami kaip Pliusų skiltyje: kas 2 iškvietimai, kas 3 pardavimai, kas 100 min su uniforma (tą dieną surinkus 2 iškv. arba 3 pard.), plius paketų procentai ir įvykdytos dienos misijos. Pliusai rodomi ir lentelėje pagal dienas, langelyje „Pliusai“ ir tekste; darbuotojai surikiuoti pagal pliusus.
 - Suvestinėje 8 langeliai: pridėti „Pliusai“ ir „Žaidė“ (kiek iš visų darbuotojų žaidė).
