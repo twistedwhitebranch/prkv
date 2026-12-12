@@ -1,5 +1,9 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.2 – Analizė mygtuku
+- Savaitės apžvalga: analizė nebeprasideda pati – duomenys renkami tik paspaudus „Analizuoti“ (skiltyje arba apžvalgos lango apačioje). Kol nesurinkta, rodoma, ko trūksta.
+- Naujas „Analizuoti iš naujo“ (lange – „Iš naujo“, spausti du kartus): išmeta to laikotarpio darbuotojų sąrašus, /statistika, paketus ir įspėjimus ir surenka viską dar kartą (ir /visipardavimai). Lange rinkimo metu – „Stabdyti“.
+
 ## 1.12.1 – Paprastesnė apžvalga
 - Savaitės apžvalga: paprastesnis langas – plokščios tamsios spalvos, oranžinė tik akcentams, be grafikų, medalių ir šilumos žemėlapio. Antraštė – „Prekeiviai“.
 - Apžvalga padalinta į 3 puslapius – „Suvestinė“ (skaičiai, lentelė pagal dienas, kas parduota), „Darbuotojai“ (visa lentelė, nauji ir išėję) ir „Įspėjimai“ (įspėjimai per laikotarpį, blogos kainos pagal pardavėją). Langas prisitaiko prie turinio, tad kiekvienas puslapis telpa į vieną F8 nuotrauką; daugiau nei 30 darbuotojų – lentelė puslapiais.

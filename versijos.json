@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.12.2",
+   "failas": "versijos/prekeiviai1122.lua",
+   "pastaba": "Analizė mygtuku"
+  },
+  {
    "versija": "1.12.1",
    "failas": "versijos/prekeiviai1121.lua",
    "pastaba": "Paprastesnė apžvalga"

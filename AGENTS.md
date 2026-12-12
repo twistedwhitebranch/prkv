@@ -40,7 +40,8 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
 - **Paketai** (Prekeiviai): visų darbuotojų paketai – `/visidarbuotojai <data>` (`misijos.darbuotojai`, bendras
   podėlis), tada kiekvienam žaidusiam `/dstatistika` (`misijos.uzklausti`, kuris paketus įrašo ir į
   `paketai.rezultatai`). Kas 5 paketai – 1 %, daugiausia 10 % per dieną. Pliusuose – stulpeliai „+ paketai“ ir „+ misijos“.
-- **Savaitės apžvalga** (Prekeiviai): `apzvalga` modulis. Renka fone (`apzvalga.automatiskai`, iki 3 kartų kas 5 min):
+- **Savaitės apžvalga** (Prekeiviai): `apzvalga` modulis. Renka fone **tik paspaudus „Analizuoti“** (`apzvalga.rinkti`;
+  savininkas nenori, kad pradėtų pats), „Analizuoti iš naujo“ – `apzvalga.isNaujo` išmeta laikotarpio duomenis ir renka viską:
   `/visipardavimai` (blogos kainos, `pardavimai.atnaujinti(true)`), `/visidarbuotojai` kiekvienai dienai ir dienai
   prieš laikotarpį (nauji / išėję – lyginant sąrašus; sąraše `dp` – darbo pelnas), `/statistika <data>` („Statistika“
   langas: „Prekė: N [g.|mg.]“), paketai kaip Paketų skiltyje, `/ispejimai <nickas>` („įspėtas direktoriaus N kartus“,

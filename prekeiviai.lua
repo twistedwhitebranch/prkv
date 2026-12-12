@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.1")
+script_version("1.12.2")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2582,7 +2582,7 @@ local apzvalga = {
     statistika = {},      -- [data] = { prekes = { {pav, kiekis, vnt} }, gauta }
     ispejimai = {},       -- [nickas:lower()] = { nickas, aktyvus, irasai = { {laikas, priezastis, dave} }, gauta, laikas (os.time) }
     vyksta = nil, stabdyti = false, klaida = nil,
-    atidaryta = new.bool(false), bandyta = {}, rodiklis = 1, cache = nil,
+    atidaryta = new.bool(false), cache = nil, patvirtinti = nil,
     ISPEJIMU_GALIOJA = 30 * 60,   -- s: tiek laiko įspėjimų (ir /visipardavimai) iš naujo neklausiam
 }
 
@@ -2693,20 +2693,42 @@ function apzvalga.trukstami(nuoT, ikiT)
     return t
 end
 
--- automatinis rinkimas (iš skilties ir apžvalgos lango): nauja - iškart, nepavykę - dar iki 2 kartų kas 5 min
-function apzvalga.automatiskai(nuoT, ikiT)
-    local A = apzvalga
-    if uzimtas or rinkimas.pardavimai or A.vyksta or pardavimai.kraunama then return end
-    if #misijos.dienos(nuoT, ikiT) == 0 then return end
-    local raktas = nuoT .. "|" .. ikiT
-    local b = A.bandyta[raktas]
-    if b and (b.kartu >= 3 or os.time() - b.laikas < 300) then return end
-    local t = A.trukstami(nuoT, ikiT)
+-- kiek ko trūksta (skilčiai ir langui): { viso, dalys = { "3 d. /statistika", ... } }
+function apzvalga.kiekTruksta(nuoT, ikiT)
+    local t = apzvalga.trukstami(nuoT, ikiT)
     local _, pk = paketai.trukstami(nuoT, ikiT)
-    if t.viso == 0 and #pk == 0 then A.bandyta[raktas] = nil return end
-    b = b or { kartu = 0 }
-    b.kartu, b.laikas = b.kartu + 1, os.time()
-    A.bandyta[raktas] = b
+    local dalys = {}
+    if #t.darbuotojai > 0 then dalys[#dalys + 1] = #t.darbuotojai .. " d. darbuotojų sąrašų" end
+    if #t.statistika > 0 then dalys[#dalys + 1] = #t.statistika .. " d. /statistika" end
+    if #pk > 0 then dalys[#dalys + 1] = #pk .. " paketų" end
+    if #t.ispejimai > 0 then dalys[#dalys + 1] = #t.ispejimai .. " įspėjimų" end
+    if t.pardavimai then dalys[#dalys + 1] = KOMANDOS.pardavimai end
+    return { viso = t.viso + #pk, dalys = dalys }
+end
+
+-- analizė iš naujo: išmetam visus laikotarpio duomenis ir renkam viską dar kartą
+-- (darbuotojų sąrašus, /statistika, paketus, įspėjimus; /visipardavimai pažymimi kaip pasenę)
+function apzvalga.isNaujo(nuoT, ikiT)
+    local A = apzvalga
+    if uzimtas or A.vyksta or rinkimas.pardavimai or pardavimai.kraunama then
+        klaida("Palauk, kol baigsis ankstesnis veiksmas.") return
+    end
+    local dienos = misijos.dienos(nuoT, ikiT)
+    if #dienos == 0 then A.klaida = "Pasirink praėjusias dienas (šiandienos statistika – tik po 23:59)." return end
+    local zmones = {}
+    for _, d in ipairs(dienos) do
+        for k in pairs(misijos.darbuotojai[d] or {}) do
+            zmones[k] = true
+            paketai.rezultatai[k .. "|" .. d] = nil
+        end
+        misijos.darbuotojai[d] = nil
+        A.statistika[d] = nil
+    end
+    local pries = A.pries(dienos[1])
+    if pries then misijos.darbuotojai[pries] = nil end
+    for k in pairs(zmones) do A.ispejimai[k] = nil end
+    if pardavimai.duomenys then pardavimai.duomenys.gauta, pardavimai.duomenys.laikas = "", 0 end
+    A.cache = nil
     A.rinkti(nuoT, ikiT)
 end
 
@@ -3164,6 +3186,10 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.2", pavadinimas = "Analizė mygtuku", pakeitimai = {
+        "Savaitės apžvalga: analizė nebeprasideda pati – duomenys renkami tik paspaudus „Analizuoti“ (skiltyje arba apžvalgos lango apačioje). Kol nesurinkta, rodoma, ko trūksta.",
+        "Naujas „Analizuoti iš naujo“ (lange – „Iš naujo“, spausti du kartus): išmeta to laikotarpio darbuotojų sąrašus, /statistika, paketus ir įspėjimus ir surenka viską dar kartą (ir /visipardavimai). Lange rinkimo metu – „Stabdyti“.",
+    } },
     { versija = "1.12.1", pavadinimas = "Paprastesnė apžvalga", pakeitimai = {
         "Savaitės apžvalga: paprastesnis langas – plokščios tamsios spalvos, oranžinė tik akcentams, be grafikų, medalių ir šilumos žemėlapio. Antraštė – „Prekeiviai“.",
         "Apžvalga padalinta į 3 puslapius – „Suvestinė“ (skaičiai, lentelė pagal dienas, kas parduota), „Darbuotojai“ (visa lentelė, nauji ir išėję) ir „Įspėjimai“ (įspėjimai per laikotarpį, blogos kainos pagal pardavėją). Langas prisitaiko prie turinio, tad kiekvienas puslapis telpa į vieną F8 nuotrauką; daugiau nei 30 darbuotojų – lentelė puslapiais.",
@@ -3348,7 +3374,7 @@ KONST.PAGRINDINIO_SKILTYS = {
     { "Paketai",        "Visų darbuotojų paketai pagal dieną (/visidarbuotojai + /dstatistika): kas 5 – 1 %, iki 10 % "
                         .. "per dieną, nesvarbu, ar pildė anketą. Tikrinama automatiškai." },
     { "Savaitės apžvalga", "Visos savaitės darbas atskirame lange forumui (3 puslapiai – kiekvienas telpa į F8): iškvietimai, pardavimai, minutės, darbo pelnas, "
-                        .. "paketai, /statistika kiekvienai dienai, įspėjimai, blogos kainos, nauji darbuotojai. Renkama automatiškai." },
+                        .. "paketai, /statistika kiekvienai dienai, įspėjimai, blogos kainos, nauji darbuotojai. Renkama paspaudus „Analizuoti“." },
     { "Nustatymai",     "Dev režimas (atsitiktiniai duomenys testavimui), pauzė, laukimas, chato ir lango nustatymai, atnaujinimai." },
     { "Pakeitimai",     "Visų versijų pakeitimų istorija." },
 }
@@ -5270,7 +5296,7 @@ TURINYS.apzvalga = function()
     imgui.PushTextWrapPos(0)
     TPilkas(string.format("Visa laikotarpio darbo suvestinė atskirame lange (tinka forumui; 3 puslapiai – kiekvienas telpa į vieną F8 nuotrauką): %s <data> – iškvietimai, pardavimai, "
         .. "minutės su uniforma, darbo pelnas; %s <data> – kas parduota; %s – paketai; %s <nickas> – įspėjimai; %s – blogos kainos; "
-        .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama automatiškai, fone; šiandiena – po 23:59.",
+        .. "nauji darbuotojai – lyginant su diena prieš laikotarpį. Renkama paspaudus „Analizuoti“, fone; šiandiena – po 23:59.",
         KOMANDOS.visidarbuotojai:match("^(/%S+)"), KOMANDOS.statistika:match("^(/%S+)"), KOMANDOS.dstatistika:match("^(/%S+)"),
         KOMANDOS.ispejimai:match("^(/%S+)"), KOMANDOS.pardavimai))
     imgui.PopTextWrapPos()
@@ -5293,7 +5319,6 @@ TURINYS.apzvalga = function()
 
     local nuoT, ikiT = skaityti(A.nuo), skaityti(A.iki)
     local dienos = misijos.dienos(nuoT, ikiT)
-    A.automatiskai(nuoT, ikiT)
 
     if A.vyksta and uzimtas then
         if imgui.SmallButton("Stabdyti##apz_stop") then A.stabdyti = true end
@@ -5302,19 +5327,20 @@ TURINYS.apzvalga = function()
     elseif #dienos == 0 then
         T("Pasirink laikotarpį (praėjusias dienas).", SPALVA_GELTONA)
     else
-        local t = A.trukstami(nuoT, ikiT)
-        local _, pk = paketai.trukstami(nuoT, ikiT)
-        local dalys = {}
-        if #t.darbuotojai > 0 then dalys[#dalys + 1] = #t.darbuotojai .. " d. darbuotojų sąrašų" end
-        if #t.statistika > 0 then dalys[#dalys + 1] = #t.statistika .. " d. /statistika" end
-        if #pk > 0 then dalys[#dalys + 1] = #pk .. " paketų" end
-        if #t.ispejimai > 0 then dalys[#dalys + 1] = #t.ispejimai .. " įspėjimų" end
-        if t.pardavimai then dalys[#dalys + 1] = KOMANDOS.pardavimai end
-        if #dalys == 0 then
+        local tr = A.kiekTruksta(nuoT, ikiT)
+        if tr.viso > 0 then
+            if spalvotasMygtukas("Analizuoti##apz_an", MYGTUKAS_ZALIAS) then A.rinkti(nuoT, ikiT) end
+            imgui.SameLine()
+        end
+        if imgui.Button("Analizuoti iš naujo##apz_isn") then
+            paklausti(string.format("Surinkti visus %s – %s duomenis iš naujo? Bus siunčiamos visos komandos dar kartą (gali užtrukti kelias minutes).",
+                nuoT, ikiT), function() A.isNaujo(nuoT, ikiT) end)
+        end
+        if tr.viso == 0 then
             T(string.format("Visi duomenys surinkti (%d d.).", #dienos), SPALVA_ZALIA)
         else
             imgui.PushTextWrapPos(0)
-            TPilkas("Dar trūksta: " .. table.concat(dalys, ", ") .. ". Bus surinkta automatiškai.")
+            TPilkas("Dar trūksta: " .. table.concat(tr.dalys, ", ") .. ". Spausk „Analizuoti“ – renkama fone.")
             imgui.PopTextWrapPos()
         end
     end
@@ -5488,11 +5514,10 @@ function apzvalga.piesti()
     local A = apzvalga
     if not A.atidaryta[0] then return end
     local nuoT, ikiT = skaityti(A.nuo), skaityti(A.iki)
-    A.automatiskai(nuoT, ikiT)
     local laikas = localClock()
     local raktas = nuoT .. "|" .. ikiT
     if not A.cache or A.cache.raktas ~= raktas or laikas - A.cache.laikas > 0.5 then
-        A.cache = { raktas = raktas, laikas = laikas, S = A.suvestine(nuoT, ikiT) }
+        A.cache = { raktas = raktas, laikas = laikas, S = A.suvestine(nuoT, ikiT), tr = A.kiekTruksta(nuoT, ikiT) }
     end
     local sx, sy = getScreenResolution()
     imgui.SetNextWindowPos(V2(sx / 2, sy / 2), imgui.Cond.FirstUseEver, V2(0.5, 0.5))
@@ -5511,12 +5536,12 @@ function apzvalga.piesti()
     local matomas = imgui.Begin("Savaitės apžvalga##prkv_apz", A.atidaryta,
         imgui.WindowFlags.NoTitleBar + imgui.WindowFlags.NoCollapse + imgui.WindowFlags.AlwaysAutoResize)
     st.WindowRounding, st.WindowPadding = senasKampas, senasTarpas
-    if matomas then A.turinys(A.cache.S, nuoT, ikiT) end
+    if matomas then A.turinys(A.cache.S, nuoT, ikiT, A.cache.tr) end
     imgui.End()
     imgui.PopStyleColor(#spalvos)
 end
 
-function apzvalga.turinys(S, nuoT, ikiT)
+function apzvalga.turinys(S, nuoT, ikiT, tr)
     local A, C = apzvalga, apzvalga.c
     local dl = imgui.GetWindowDrawList()
     local p = imgui.GetCursorScreenPos()
@@ -5560,6 +5585,9 @@ function apzvalga.turinys(S, nuoT, ikiT)
         y = y + 26
     elseif n == 0 then
         A.rasyti(dl, x0, y, "Pasirink laikotarpį (praėjusias dienas) skiltyje „Savaitės apžvalga“.", C("oranzine"))
+        y = y + 26
+    elseif tr and tr.viso > 0 then
+        A.rasyti(dl, x0, y, "Duomenys nepilni – spausk „Analizuoti“ apačioje.", C("oranzine"))
         y = y + 26
     end
     if A.klaida then
@@ -5726,6 +5754,27 @@ function apzvalga.turinys(S, nuoT, ikiT)
     A.rasyti(dl, x0, y + 8, string.format("Sugeneruota %s  •  Prekeivių meniu v%s", os.date("%Y-%m-%d %H:%M"), tostring(thisScript().version)), C("pilkas"))
     y = y + 34
     imgui.SetCursorScreenPos(V2(x0, y))
+    local laisva = not uzimtas and not A.vyksta and n > 0
+    if laisva and tr and tr.viso > 0 then
+        if imgui.Button("Analizuoti##apz_an2") then A.rinkti(nuoT, ikiT) end
+        imgui.SameLine()
+    end
+    if laisva then
+        -- iš naujo - du paspaudimai (pagrindinio meniu patvirtinimo langas čia gali būti uždarytas)
+        local laukia = A.patvirtinti and localClock() - A.patvirtinti < 4
+        if imgui.Button((laukia and "Tikrai? Spausk dar kartą" or "Iš naujo") .. "##apz_isn2") then
+            if laukia then
+                A.patvirtinti = nil
+                A.isNaujo(nuoT, ikiT)
+            else
+                A.patvirtinti = localClock()
+            end
+        end
+        imgui.SameLine()
+    elseif A.vyksta and uzimtas then
+        if imgui.Button("Stabdyti##apz_stop2") then A.stabdyti = true end
+        imgui.SameLine()
+    end
     if imgui.Button("Kopijuoti tekstu##apz_kopt") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kopt") end
     kopijavimas.uzuomina("apz_kopt")
     imgui.SameLine()
