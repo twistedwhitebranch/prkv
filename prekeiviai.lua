@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.13.3")
+script_version("1.13.4")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2635,6 +2635,8 @@ end
 
 -- nauji / išėję pagal darbuotojų sąrašus (diena prieš laikotarpį ir paskutinė diena): naujiK, isejoK = { [k] = nickas }
 -- arba nil, jei sąrašų dar nėra. Tikslumui - /dirbau (apzvalga.dirbau).
+-- Trečias rezultatas - perIsnaujo = { [k] = true }: buvo sąraše prieš laikotarpį, bet kurią dieną dingo ir vėl atsirado
+-- (išmestas ir vėl priimtas) - galimai naujas, bet rodomas tik /dirbau patvirtinus.
 function apzvalga.kaita(nuoT, ikiT)
     local dienos = misijos.dienos(nuoT, ikiT)
     local pirma, paskutine = dienos[1], dienos[#dienos]
@@ -2645,13 +2647,22 @@ function apzvalga.kaita(nuoT, ikiT)
     for _, d in ipairs(dienos) do
         for k, dv in pairs(misijos.darbuotojai[d] or {}) do visi[k] = dv.nickas end
     end
-    local nauji, isejo = {}, {}
+    local nauji, isejo, perIsnaujo = {}, {}, {}
     for k, n in pairs(visi) do
         if not pries[k] then nauji[k] = n end
         if not pab[k] then isejo[k] = n end
+        -- tarpas sąrašuose prieš paskutinį pasirodymą (pvz. išmestas 12-04, vėl priimtas 12-05)
+        if pries[k] then
+            local paskutinis = 0
+            for i, d in ipairs(dienos) do if (misijos.darbuotojai[d] or {})[k] then paskutinis = i end end
+            for i = 1, paskutinis - 1 do
+                local z = misijos.darbuotojai[dienos[i]]
+                if z and not z[k] then nauji[k], perIsnaujo[k] = n, true break end
+            end
+        end
     end
     for k, dv in pairs(pries) do if not pab[k] then isejo[k] = dv.nickas end end
-    return nauji, isejo
+    return nauji, isejo, perIsnaujo
 end
 
 -- /statistika langas (cp1257) -> { prekes } arba nil
@@ -2931,7 +2942,7 @@ function apzvalga.suvestine(nuoT, ikiT)
     local pirma, paskutine = S.dienos[1], S.dienos[#S.dienos]
     -- nauji / išėję: pagal sąrašus (diena prieš laikotarpį, paskutinė diena), patikslinta /dirbau:
     -- naujas - įsidarbino laikotarpyje (data), išėjo - paskutinis /dirbau įvykis - palikimas / išmetimas laikotarpyje
-    local naujiK, isejoK = apzvalga.kaita(nuoT, ikiT)
+    local naujiK, isejoK, perIsnaujo = apzvalga.kaita(nuoT, ikiT)
     if naujiK then
         S.nauji, S.isejo = {}, {}
         local paskDiena = ikiT or paskutine
@@ -2939,7 +2950,10 @@ function apzvalga.suvestine(nuoT, ikiT)
             local b = apzvalga.dirbau[k]
             local bus = b and not b.klaida and apzvalga.dirbauBusena(b.ivykiai) or nil
             local data = bus and bus.isidarbino
-            if not (bus and data and data < pirma) then
+            -- dingusiems ir vėl atsiradusiems - tik su /dirbau patvirtinimu (įsidarbino laikotarpyje)
+            local rodyti = not (bus and data and data < pirma)
+            if perIsnaujo[k] and not (bus and data and data >= pirma) then rodyti = false end
+            if rodyti then
                 S.nauji[#S.nauji + 1] = { nickas = n, data = data }
                 if pagal[k] then pagal[k].naujas = data or true end
             end
@@ -3222,6 +3236,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.13.4", pavadinimas = "Vėl priimti – nauji", pakeitimai = {
+        "Savaitės apžvalga: „naujas“ dabar pažymimas ir tam, kuris buvo išmestas ir per laikotarpį vėl priimtas (pvz. dingo iš darbuotojų sąrašo 12-04, vėl atsirado 12-05). Tokiems /dirbau siunčiamas ir „naujas“ su data rodomas tik tada, kai /dirbau patvirtina įsidarbinimą per laikotarpį. Senai apžvalgai – paspausk „Analizuoti“, kad atsiųstų trūkstamus /dirbau.",
+    } },
     { versija = "1.13.3", pavadinimas = "Teisingos sumos", pakeitimai = {
         "Savaitės apžvalga: pataisyta „Iš viso“ – žaidime vietoj visų darbuotojų sumos kartais rodė vieno darbuotojo pardavimus, minutes, paketus, pliusus ir darbo pelną (tas pats ir viršutiniuose langeliuose). Sumos skaičiuojamos iš naujo, kitaip.",
     } },

@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.13.4 – Vėl priimti – nauji
+- Savaitės apžvalga: „naujas“ dabar pažymimas ir tam, kuris buvo išmestas ir per laikotarpį vėl priimtas (pvz. dingo iš darbuotojų sąrašo 12-04, vėl atsirado 12-05). Tokiems /dirbau siunčiamas ir „naujas“ su data rodomas tik tada, kai /dirbau patvirtina įsidarbinimą per laikotarpį. Senai apžvalgai – paspausk „Analizuoti“, kad atsiųstų trūkstamus /dirbau.
+
 ## 1.13.3 – Teisingos sumos
 - Savaitės apžvalga: pataisyta „Iš viso“ – žaidime vietoj visų darbuotojų sumos kartais rodė vieno darbuotojo pardavimus, minutes, paketus, pliusus ir darbo pelną (tas pats ir viršutiniuose langeliuose). Sumos skaičiuojamos iš naujo, kitaip.
 

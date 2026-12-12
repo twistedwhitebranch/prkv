@@ -1,6 +1,11 @@
 {
  "versijos": [
   {
+   "versija": "1.13.4",
+   "failas": "versijos/prekeiviai1134.lua",
+   "pastaba": "Vėl priimti – nauji"
+  },
+  {
    "versija": "1.13.3",
    "failas": "versijos/prekeiviai1133.lua",
    "pastaba": "Teisingos sumos"
