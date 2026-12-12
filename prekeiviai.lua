@@ -1,6 +1,6 @@
 script_name("Prekeivių meniu")
 script_author("Dex")
-script_version("1.12.8")
+script_version("1.12.9")
 
 require "lib.moonloader"
 local sampev = require "lib.samp.events"
@@ -2584,7 +2584,7 @@ local apzvalga = {
     DIRBAU_GALIOJA = 30 * 60,   -- s: /dirbau, gautas dar laikotarpiui nesibaigus, perklausiamas po tiek laiko
     DIRBAU_TIPAI = { { "Įsidarbinta", "isidarbino" }, { "Paliktas darbas", "paliko" }, { "Išmestas iš darbo", "ismestas" } },
     vyksta = nil, stabdyti = false, klaida = nil,
-    atidaryta = new.bool(false), cache = nil, patvirtinti = nil,
+    atidaryta = new.bool(false), cache = nil,
 }
 
 -- diena prieš laikotarpį: jos darbuotojų sąrašas lyginamas su laikotarpio - taip randami nauji ir išėję
@@ -3211,6 +3211,9 @@ end
 -- Po kiekvieno atnaujinimo čia pridedamas naujas įrašas (ir pakeičiamas script_version).
 -- Versijų istorija (naujausia viršuje). Rodoma skiltyje „Pakeitimai“.
 local PAKEITIMAI = {
+    { versija = "1.12.9", pavadinimas = "Švaresnė apžvalga", pakeitimai = {
+        "Savaitės apžvalgos lange apačioje liko tik „Uždaryti“: išimta „Sugeneruota … • versija“ eilutė ir mygtukai „Analizuoti“, „Iš naujo“, „Kopijuoti tekstu“ (jie liko skiltyje „Savaitės apžvalga“).",
+    } },
     { versija = "1.12.8", pavadinimas = "Kompaktiškesnė apžvalga", pakeitimai = {
         "Savaitės apžvalga: „Parduota“ – viena kortelė trimis stulpeliais (ginklai, po jų narkotikai), todėl kairė pusė gerokai žemesnė ir dešinėje po darbuotojų lentele nebelieka didelio tuščio tarpo.",
     } },
@@ -5633,7 +5636,7 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         A.rasyti(dl, x0, y, "Pasirink laikotarpį (praėjusias dienas) skiltyje „Savaitės apžvalga“.", C("oranzine"))
         y = y + 26
     elseif tr and tr.viso > 0 then
-        A.rasyti(dl, x0, y, "Duomenys nepilni – spausk „Analizuoti“ apačioje.", C("oranzine"))
+        A.rasyti(dl, x0, y, "Duomenys nepilni – spausk „Analizuoti“ skiltyje „Savaitės apžvalga“.", C("oranzine"))
         y = y + 26
     end
     if A.klaida then
@@ -5780,38 +5783,9 @@ function apzvalga.turinys(S, nuoT, ikiT, tr)
         y = darbuotojai(x0, y, w)
     end
 
-    ---- poraštė
-    dl:AddLine(V2(x0, y), V2(x0 + w, y), C("linija"), 1)
-    A.rasyti(dl, x0, y + 8, string.format("Sugeneruota %s  •  Prekeivių meniu v%s", os.date("%Y-%m-%d %H:%M"), tostring(thisScript().version)), C("pilkas"))
-    y = y + 34
+    ---- apačioje - tik „Uždaryti“ (analizė, iš naujo ir kopijavimas - skiltyje)
     imgui.SetCursorScreenPos(V2(x0, y))
-    local laisva = not uzimtas and not A.vyksta and n > 0
-    if laisva and tr and tr.viso > 0 then
-        if imgui.Button("Analizuoti##apz_an2") then A.rinkti(nuoT, ikiT) end
-        imgui.SameLine()
-    end
-    if laisva then
-        -- iš naujo - du paspaudimai (pagrindinio meniu patvirtinimo langas čia gali būti uždarytas)
-        local laukia = A.patvirtinti and localClock() - A.patvirtinti < 4
-        if imgui.Button((laukia and "Tikrai? Spausk dar kartą" or "Iš naujo") .. "##apz_isn2") then
-            if laukia then
-                A.patvirtinti = nil
-                A.isNaujo(nuoT, ikiT)
-            else
-                A.patvirtinti = localClock()
-            end
-        end
-        imgui.SameLine()
-    elseif A.vyksta and uzimtas then
-        if imgui.Button("Stabdyti##apz_stop2") then A.stabdyti = true end
-        imgui.SameLine()
-    end
-    if imgui.Button("Kopijuoti tekstu##apz_kopt") then kopijavimas.kopijuoti(A.tekstu(S, nuoT, ikiT), "apz_kopt") end
-    kopijavimas.uzuomina("apz_kopt")
-    imgui.SameLine()
     if imgui.Button("Uždaryti##apz_uzd") then A.atidaryta[0] = false end
-    imgui.SameLine()
-    if not salia then imgui.TextDisabled("Kiekvienas puslapis – atskira F8 nuotrauka.") end
     imgui.Dummy(V2(w, 2))
 end
 

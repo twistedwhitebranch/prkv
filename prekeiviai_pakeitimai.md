@@ -1,5 +1,8 @@
 # Prekeivių meniu – pakeitimai
 
+## 1.12.9 – Švaresnė apžvalga
+- Savaitės apžvalgos lange apačioje liko tik „Uždaryti“: išimta „Sugeneruota … • versija“ eilutė ir mygtukai „Analizuoti“, „Iš naujo“, „Kopijuoti tekstu“ (jie liko skiltyje „Savaitės apžvalga“).
+
 ## 1.12.8 – Kompaktiškesnė apžvalga
 - Savaitės apžvalga: „Parduota“ – viena kortelė trimis stulpeliais (ginklai, po jų narkotikai), todėl kairė pusė gerokai žemesnė ir dešinėje po darbuotojų lentele nebelieka didelio tuščio tarpo.
 

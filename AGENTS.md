@@ -49,7 +49,7 @@ iš tos pačios infrastruktūros (UI dizainas, atnaujinimai, nustatymai). Autori
   blogų kainų apžvalgoje savininkas nenori (išimta 1.12.4). Atskiras langas `apzvalga.piesti()` savo `imgui.OnFrame`
   (veikia ir uždarius meniu), `AlwaysAutoResize`, piešiamas DrawList'u: paprastas, plokščias, oranžinė tik akcentams
   (savininko noras – ne „žiaurus“ dizainas). 2 puslapiai (Suvestinė / Darbuotojai): savininko 1080p ekrane –
-  šalia vienas kito (`KAIRE` + `DESINE`), visa apžvalga turi tilpti į vieną F8 nuotrauką; mažesniame – po vieną; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“. Šriftai `apzvalga.sriftai.didelis/antraste`
+  šalia vienas kito (`KAIRE` + `DESINE`), visa apžvalga turi tilpti į vieną F8 nuotrauką; mažesniame – po vieną; lentelės – `apzvalga.lentele()`. Darbas vadinamas „Prekeiviai“. Lango apačioje – tik „Uždaryti“ (be datos / versijos ir kitų mygtukų; jie – skiltyje). Šriftai `apzvalga.sriftai.didelis/antraste`
   kuriami `OnInitialize`.
 - Kita: Nustatymai, Pakeitimai.
 - Naują skiltį aprašyti ir `KONST.PAGRINDINIO_SKILTYS` (Pagrindinio skilties sąrašas).
